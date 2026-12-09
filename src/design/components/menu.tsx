@@ -1,3 +1,4 @@
+import { Tick02Icon } from "@hugeicons/core-free-icons";
 import type { IconSvgElement } from "@hugeicons/react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { cx } from "../cx";
@@ -11,6 +12,8 @@ export type MenuItem =
       shortcut?: string;
       danger?: boolean;
       disabled?: boolean;
+      /** A choice that is on now (a radio-style option): shows a tick. */
+      checked?: boolean;
       onSelect: () => void;
     }
   | "separator";
@@ -119,6 +122,9 @@ export function ContextMenu({ x, y, items, onClose, label }: ContextMenuProps) {
             )}
             <span className="flex-1">{item.label}</span>
             {item.shortcut ? <Kbd>{item.shortcut}</Kbd> : null}
+            {item.checked ? (
+              <Icon className="text-aqua" icon={Tick02Icon} size={15} />
+            ) : null}
           </button>
         );
       })}

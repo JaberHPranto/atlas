@@ -40,6 +40,10 @@ const SHORTCUTS: [string, string][] = [
   ["Ctrl Shift N", "New folder"],
   ["F2", "Rename the selected note or folder"],
   ["Delete", "Move the selected note or folder to the trash"],
+  [
+    "Ctrl B",
+    "Collapse or expand the sidebar (Bold when text is selected in a note)",
+  ],
   ["Ctrl .", "Zen mode"],
   ["Ctrl ,", "Settings"],
   ["/", "Insert a block (in a note)"],

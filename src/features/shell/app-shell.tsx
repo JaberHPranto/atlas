@@ -1,20 +1,37 @@
 import { Cancel01Icon } from "@hugeicons/core-free-icons";
 import { Outlet, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
-import { setZen, toggleZen, useUiPref } from "@/core/ui/prefs";
+import { setZen, toggleSidebar, toggleZen, useUiPref } from "@/core/ui/prefs";
 import { onPaletteRequest } from "@/core/ui/requests";
 import { useVaultChanges } from "@/core/vault/queries";
 import { cx, Icon, Kbd, Panel } from "@/design";
 import { CommandPalette } from "./command-palette";
-import { Sidebar } from "./sidebar";
+import { Sidebar, SidebarRail } from "./sidebar";
+
+/** The full sidebar, or its slim rail when folded away. */
+function SideNav({
+  open,
+  openPalette,
+}: {
+  open: boolean;
+  openPalette: () => void;
+}) {
+  return open ? (
+    <Sidebar onOpenPalette={openPalette} />
+  ) : (
+    <SidebarRail onOpenPalette={openPalette} />
+  );
+}
 
 /**
  * Window layout: sidebar on the window background, content in one floating
- * panel. Zen mode hides the sidebar and lets the page fill the window.
+ * panel. Ctrl+B folds the sidebar into a slim rail; zen mode hides it and
+ * lets the page fill the window.
  */
 export function AppShell() {
   const navigate = useNavigate();
   const zen = useUiPref("zen");
+  const sidebarOpen = useUiPref("sidebar");
   const [paletteOpen, setPaletteOpen] = useState(false);
   useVaultChanges();
   useEffect(() => onPaletteRequest(() => setPaletteOpen(true)), []);
@@ -39,9 +56,39 @@ export function AppShell() {
     return () => window.removeEventListener("keydown", onKey);
   }, [navigate]);
 
+  // Ctrl+B toggles the sidebar, like VS Code. In a note with text selected it
+  // stays Bold; anywhere else the sidebar wins. Listening in the capture
+  // phase lets this run before the editor sees the key.
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      const isCtrlB =
+        (event.ctrlKey || event.metaKey) &&
+        !event.altKey &&
+        !event.shiftKey &&
+        event.key.toLowerCase() === "b";
+      if (!isCtrlB) {
+        return;
+      }
+      const inEditor =
+        document.activeElement?.closest(".atlas-prose") !== null &&
+        document.activeElement !== null;
+      const selected = !(window.getSelection()?.isCollapsed ?? true);
+      if (inEditor && selected) {
+        return;
+      }
+      event.preventDefault();
+      event.stopPropagation();
+      toggleSidebar();
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  }, []);
+
   return (
     <div className="bg-window flex h-full">
-      {zen ? null : <Sidebar onOpenPalette={() => setPaletteOpen(true)} />}
+      {zen ? null : (
+        <SideNav open={sidebarOpen} openPalette={() => setPaletteOpen(true)} />
+      )}
       <Panel
         className={cx(
           "relative flex min-w-0 flex-1 flex-col overflow-hidden",

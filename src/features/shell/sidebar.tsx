@@ -2,8 +2,10 @@ import {
   Home01Icon,
   Search01Icon,
   Settings01Icon,
+  SidebarLeft01Icon,
 } from "@hugeicons/core-free-icons";
 import { Link } from "@tanstack/react-router";
+import { toggleSidebar } from "@/core/ui/prefs";
 import { useVaultInfo } from "@/core/vault/queries";
 import { Icon, Kbd } from "@/design";
 import { Explorer } from "./explorer/explorer";
@@ -22,6 +24,16 @@ export function Sidebar({ onOpenPalette }: { onOpenPalette: () => void }) {
         <span className="font-display text-lg font-semibold tracking-[-0.02em]">
           Atlas
         </span>
+        <span className="flex-1" />
+        <button
+          aria-label="Collapse sidebar (Ctrl B)"
+          className="text-faint hover:bg-raised hover:text-text grid size-8 place-items-center rounded-lg"
+          onClick={toggleSidebar}
+          title="Collapse sidebar (Ctrl B)"
+          type="button"
+        >
+          <Icon icon={SidebarLeft01Icon} size={17} />
+        </button>
       </div>
 
       <button
@@ -65,6 +77,58 @@ export function Sidebar({ onOpenPalette }: { onOpenPalette: () => void }) {
           <Icon icon={Settings01Icon} size={16} />
         </Link>
       </div>
+    </nav>
+  );
+}
+
+const RAIL_BUTTON =
+  "text-muted hover:bg-raised hover:text-text grid size-10 place-items-center rounded-xl";
+
+/** The sidebar folded away (Ctrl+B): a slim rail with the essentials. */
+export function SidebarRail({ onOpenPalette }: { onOpenPalette: () => void }) {
+  return (
+    <nav
+      aria-label="Main"
+      className="flex w-14 shrink-0 flex-col items-center gap-1 py-3.5"
+    >
+      <button
+        aria-label="Expand sidebar (Ctrl B)"
+        className={RAIL_BUTTON}
+        onClick={toggleSidebar}
+        title="Expand sidebar (Ctrl B)"
+        type="button"
+      >
+        <Icon icon={SidebarLeft01Icon} size={18} />
+      </button>
+      <button
+        aria-label="Search (Ctrl K)"
+        className={RAIL_BUTTON}
+        onClick={onOpenPalette}
+        title="Search (Ctrl K)"
+        type="button"
+      >
+        <Icon icon={Search01Icon} size={18} />
+      </button>
+      <Link
+        activeOptions={{ exact: true }}
+        activeProps={{ className: "bg-raised text-text" }}
+        aria-label="Home"
+        className={RAIL_BUTTON}
+        title="Home"
+        to="/"
+      >
+        <Icon icon={Home01Icon} size={18} />
+      </Link>
+      <span className="flex-1" />
+      <Link
+        activeProps={{ className: "bg-raised text-text" }}
+        aria-label="Settings"
+        className={RAIL_BUTTON}
+        title="Settings (Ctrl ,)"
+        to="/settings"
+      >
+        <Icon icon={Settings01Icon} size={18} />
+      </Link>
     </nav>
   );
 }
