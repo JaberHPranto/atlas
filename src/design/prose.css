@@ -186,3 +186,72 @@
 [data-theme="light"] .atlas-prose pre .hljs-function {
   color: #2b6f8a;
 }
+
+/* [[Wiki links]] to other notes: a soft aqua chip; dashed when the note doesn't exist yet. */
+.atlas-prose .wiki-link {
+  display: inline-flex;
+  gap: 4px;
+  align-items: center;
+  padding: 0 6px;
+  font: inherit;
+  font-weight: 500;
+  line-height: 1.5;
+  vertical-align: baseline;
+  color: var(--aqua);
+  cursor: pointer;
+  background: var(--soft-aqua);
+  border: 1px solid transparent;
+  border-radius: 6px;
+}
+.atlas-prose .wiki-link:hover {
+  border-color: var(--aqua);
+}
+.atlas-prose .wiki-link-missing {
+  color: var(--text-muted);
+  background: transparent;
+  border-color: var(--line-strong);
+  border-style: dashed;
+}
+.atlas-prose .wiki-link-selected {
+  outline: 2px solid var(--aqua);
+  outline-offset: 1px;
+}
+[data-theme="light"] .atlas-prose .wiki-link:not(.wiki-link-missing) {
+  color: #2b6f8a;
+}
+
+/* Tables: quiet grid, header row on a raised surface. */
+.atlas-prose .tableWrapper {
+  margin: 1rem 0;
+  overflow-x: auto;
+}
+.atlas-prose table {
+  width: 100%;
+  font-size: 14.5px;
+  table-layout: fixed;
+  border-collapse: collapse;
+}
+.atlas-prose th,
+.atlas-prose td {
+  position: relative;
+  min-width: 80px;
+  padding: 6px 10px;
+  vertical-align: top;
+  border: 1px solid var(--line-strong);
+}
+.atlas-prose th {
+  font-weight: 600;
+  text-align: left;
+  background: var(--raised);
+}
+.atlas-prose th p,
+.atlas-prose td p {
+  margin: 0;
+}
+.atlas-prose .selectedCell::after {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  content: "";
+  background: var(--soft-aqua);
+}

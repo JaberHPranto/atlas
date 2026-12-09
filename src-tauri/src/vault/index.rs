@@ -1,12 +1,13 @@
 //! SQLite index over the vault. The Markdown files are the source of truth;
 //! this index can be thrown away and rebuilt at any time. It powers the
-//! library list, "recent notes" and full-text search (FTS5).
+//! library list, "recent notes", full-text search (FTS5) and backlinks.
 
 use std::path::Path;
 
 use rusqlite::{params, Connection, OptionalExtension};
 use serde::Serialize;
 
+use super::links::{link_key, FoundLink};
 use super::note::NoteKind;
 use crate::error::Result;
 
@@ -35,9 +36,27 @@ pub struct SearchHit {
     pub snippet: String,
 }
 
+/// A note that links to another, with the line the link sits on.
+#[derive(Debug, Clone, PartialEq, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct Backlink {
+    pub note: NoteSummary,
+    pub context: String,
+}
+
 pub struct Index {
     conn: Connection,
 }
+
+/// Bump when the schema changes: the index is a cache, so an old one is dropped
+/// and rebuilt from the files.
+const SCHEMA_VERSION: i64 = 2;
+
+const DROP_ALL: &str = "
+DROP TABLE IF EXISTS notes;
+DROP TABLE IF EXISTS notes_fts;
+DROP TABLE IF EXISTS links;
+";
 
 const SCHEMA: &str = "
 CREATE TABLE IF NOT EXISTS notes (
@@ -48,9 +67,21 @@ CREATE TABLE IF NOT EXISTS notes (
     folder     TEXT NOT NULL,
     source     TEXT,
     tags       TEXT NOT NULL DEFAULT '[]',
-    updated_at INTEGER NOT NULL
+    updated_at INTEGER NOT NULL,
+    -- Link keys this note answers to (see links::link_key).
+    key_stem   TEXT NOT NULL,
+    key_path   TEXT NOT NULL,
+    key_title  TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS notes_updated ON notes(updated_at DESC);
+CREATE INDEX IF NOT EXISTS notes_key_stem ON notes(key_stem);
+CREATE TABLE IF NOT EXISTS links (
+    source  TEXT NOT NULL,
+    target  TEXT NOT NULL,
+    context TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS links_target ON links(target);
+CREATE INDEX IF NOT EXISTS links_source ON links(source);
 CREATE VIRTUAL TABLE IF NOT EXISTS notes_fts USING fts5(
     path UNINDEXED, title, body, tokenize = 'unicode61 remove_diacritics 2'
 );
@@ -71,6 +102,11 @@ impl Index {
 
     fn init(conn: Connection) -> Result<Self> {
         conn.pragma_update_and_check(None, "journal_mode", "WAL", |_| Ok(()))?;
+        let version: i64 = conn.query_row("PRAGMA user_version", [], |r| r.get(0))?;
+        if version != SCHEMA_VERSION {
+            conn.execute_batch(DROP_ALL)?;
+            conn.pragma_update(None, "user_version", SCHEMA_VERSION)?;
+        }
         conn.execute_batch(SCHEMA)?;
         Ok(Self { conn })
     }
@@ -78,19 +114,22 @@ impl Index {
     /// Removes everything, before a full rebuild.
     pub fn clear(&mut self) -> Result<()> {
         self.conn
-            .execute_batch("DELETE FROM notes; DELETE FROM notes_fts;")?;
+            .execute_batch("DELETE FROM notes; DELETE FROM notes_fts; DELETE FROM links;")?;
         Ok(())
     }
 
-    /// Inserts or replaces one note and its searchable text.
-    pub fn upsert(&mut self, note: &NoteSummary, body: &str) -> Result<()> {
+    /// Inserts or replaces one note, its searchable text and its outgoing links.
+    pub fn upsert(&mut self, note: &NoteSummary, body: &str, links: &[FoundLink]) -> Result<()> {
         let tx = self.conn.transaction()?;
         let tags = serde_json::to_string(&note.tags).unwrap_or_else(|_| "[]".into());
+        let (key_stem, key_path, key_title) = note_keys(note);
         tx.execute(
-            "INSERT INTO notes (path, id, title, kind, folder, source, tags, updated_at)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)
+            "INSERT INTO notes (path, id, title, kind, folder, source, tags, updated_at,
+                                key_stem, key_path, key_title)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)
              ON CONFLICT(path) DO UPDATE SET id = ?2, title = ?3, kind = ?4, folder = ?5,
-               source = ?6, tags = ?7, updated_at = ?8",
+               source = ?6, tags = ?7, updated_at = ?8, key_stem = ?9, key_path = ?10,
+               key_title = ?11",
             params![
                 note.path,
                 note.id,
@@ -99,9 +138,19 @@ impl Index {
                 note.folder,
                 note.source,
                 tags,
-                note.updated_at
+                note.updated_at,
+                key_stem,
+                key_path,
+                key_title
             ],
         )?;
+        tx.execute("DELETE FROM links WHERE source = ?1", params![note.path])?;
+        for link in links {
+            tx.execute(
+                "INSERT INTO links (source, target, context) VALUES (?1, ?2, ?3)",
+                params![note.path, link_key(&link.target), link.context],
+            )?;
+        }
         tx.execute("DELETE FROM notes_fts WHERE path = ?1", params![note.path])?;
         tx.execute(
             "INSERT INTO notes_fts (path, title, body) VALUES (?1, ?2, ?3)",
@@ -118,9 +167,13 @@ impl Index {
         let folder_prefix = format!("{prefix}/");
         let len = i64::try_from(folder_prefix.chars().count()).unwrap_or(i64::MAX);
         let tx = self.conn.transaction()?;
-        for table in ["notes", "notes_fts"] {
+        for (table, column) in [
+            ("notes", "path"),
+            ("notes_fts", "path"),
+            ("links", "source"),
+        ] {
             tx.execute(
-                &format!("DELETE FROM {table} WHERE path = ?1 OR substr(path, 1, ?3) = ?2"),
+                &format!("DELETE FROM {table} WHERE {column} = ?1 OR substr({column}, 1, ?3) = ?2"),
                 params![prefix, folder_prefix, len],
             )?;
         }
@@ -128,11 +181,79 @@ impl Index {
         Ok(())
     }
 
+    /// Every indexed note at `prefix` or under it (a note path or folder path).
+    pub fn notes_under(&self, prefix: &str) -> Result<Vec<NoteSummary>> {
+        let folder_prefix = format!("{prefix}/");
+        let len = i64::try_from(folder_prefix.chars().count()).unwrap_or(i64::MAX);
+        let mut stmt = self.conn.prepare(&format!(
+            "{SELECT_NOTE} WHERE path = ?1 OR substr(path, 1, ?3) = ?2"
+        ))?;
+        let rows = stmt.query_map(params![prefix, folder_prefix, len], row_to_summary)?;
+        Ok(rows.collect::<std::result::Result<_, _>>()?)
+    }
+
     pub fn get(&self, path: &str) -> Result<Option<NoteSummary>> {
         let mut stmt = self
             .conn
             .prepare(&format!("{SELECT_NOTE} WHERE path = ?1"))?;
         Ok(stmt.query_row(params![path], row_to_summary).optional()?)
+    }
+
+    /// The note a link target points to. A file name or path beats a title,
+    /// and among equal matches the shortest path wins, so links stay stable.
+    pub fn resolve(&self, target: &str) -> Result<Option<NoteSummary>> {
+        let key = link_key(target);
+        if key.is_empty() {
+            return Ok(None);
+        }
+        let mut stmt = self.conn.prepare(&format!(
+            "{SELECT_NOTE} WHERE key_path = ?1 OR key_stem = ?1 OR key_title = ?1
+             ORDER BY (key_path = ?1) DESC, (key_stem = ?1) DESC, length(path), path
+             LIMIT 1"
+        ))?;
+        Ok(stmt.query_row(params![key], row_to_summary).optional()?)
+    }
+
+    /// Notes linking to the note at `path`, one entry per linking note (its
+    /// first matching line), most recently edited first.
+    pub fn backlinks(&self, path: &str) -> Result<Vec<Backlink>> {
+        let Some(note) = self.get(path)? else {
+            return Ok(Vec::new());
+        };
+        let (key_stem, key_path, key_title) = note_keys(&note);
+        let mut stmt = self.conn.prepare(
+            "SELECT n.path, n.id, n.title, n.kind, n.folder, n.source, n.tags, n.updated_at,
+                    min(l.rowid), l.context
+             FROM links l JOIN notes n ON n.path = l.source
+             WHERE l.target IN (?1, ?2, ?3) AND l.source != ?4
+             GROUP BY n.path
+             ORDER BY n.updated_at DESC",
+        )?;
+        let rows = stmt.query_map(params![key_stem, key_path, key_title, path], |row| {
+            Ok(Backlink {
+                note: row_to_summary(row)?,
+                context: row.get(9)?,
+            })
+        })?;
+        Ok(rows.collect::<std::result::Result<_, _>>()?)
+    }
+
+    /// Paths of notes with a link whose key is one of `keys`.
+    pub fn sources_linking_to(&self, keys: &[String]) -> Result<Vec<String>> {
+        let mut stmt = self
+            .conn
+            .prepare("SELECT DISTINCT source FROM links WHERE target = ?1")?;
+        let mut sources = Vec::new();
+        for key in keys {
+            let rows = stmt.query_map(params![key], |r| r.get::<_, String>(0))?;
+            for source in rows {
+                let source = source?;
+                if !sources.contains(&source) {
+                    sources.push(source);
+                }
+            }
+        }
+        Ok(sources)
     }
 
     pub fn count(&self) -> Result<u32> {
@@ -176,6 +297,15 @@ impl Index {
 
 const SELECT_NOTE: &str =
     "SELECT path, id, title, kind, folder, source, tags, updated_at FROM notes";
+
+/// The link keys a note answers to: file name, path, title.
+pub fn note_keys(note: &NoteSummary) -> (String, String, String) {
+    let key_path = link_key(&note.path);
+    let key_stem = key_path
+        .rsplit_once('/')
+        .map_or_else(|| key_path.clone(), |(_, stem)| stem.to_owned());
+    (key_stem, key_path, link_key(&note.title))
+}
 
 fn row_to_summary(row: &rusqlite::Row<'_>) -> rusqlite::Result<NoteSummary> {
     let tags: String = row.get(6)?;
@@ -250,12 +380,14 @@ mod tests {
             .upsert(
                 &summary("a.md", "Rate limiter", 1),
                 "Token bucket and sliding window.",
+                &[],
             )
             .unwrap();
         index
             .upsert(
                 &summary("b.md", "API gateway", 2),
                 "The gateway applies rate limiting.",
+                &[],
             )
             .unwrap();
         let hits = index.search("rate lim", 10).unwrap();
@@ -267,7 +399,9 @@ mod tests {
     #[test]
     fn hostile_queries_are_safe() {
         let mut index = Index::in_memory().unwrap();
-        index.upsert(&summary("a.md", "Notes", 1), "body").unwrap();
+        index
+            .upsert(&summary("a.md", "Notes", 1), "body", &[])
+            .unwrap();
         assert!(index.search("\" OR * NEAR(", 10).is_ok());
         assert!(index.search("   ", 10).unwrap().is_empty());
     }
@@ -276,10 +410,10 @@ mod tests {
     fn upsert_replaces_and_remove_deletes() {
         let mut index = Index::in_memory().unwrap();
         index
-            .upsert(&summary("a.md", "Old", 1), "old body")
+            .upsert(&summary("a.md", "Old", 1), "old body", &[])
             .unwrap();
         index
-            .upsert(&summary("a.md", "New", 3), "new body")
+            .upsert(&summary("a.md", "New", 3), "new body", &[])
             .unwrap();
         assert_eq!(index.count().unwrap(), 1);
         assert_eq!(index.get("a.md").unwrap().unwrap().title, "New");
@@ -291,23 +425,87 @@ mod tests {
     #[test]
     fn remove_prefix_matches_whole_segments() {
         let mut index = Index::in_memory().unwrap();
-        index.upsert(&summary("Design/a.md", "A", 1), "").unwrap();
         index
-            .upsert(&summary("Design/Sub/b.md", "B", 1), "")
+            .upsert(&summary("Design/a.md", "A", 1), "", &[])
             .unwrap();
         index
-            .upsert(&summary("Design Patterns/c.md", "C", 1), "")
+            .upsert(&summary("Design/Sub/b.md", "B", 1), "", &[])
+            .unwrap();
+        index
+            .upsert(&summary("Design Patterns/c.md", "C", 1), "", &[])
             .unwrap();
         index.remove_prefix("Design").unwrap();
         assert_eq!(index.count().unwrap(), 1);
         assert!(index.get("Design Patterns/c.md").unwrap().is_some());
     }
 
+    fn links(targets: &[&str]) -> Vec<FoundLink> {
+        targets
+            .iter()
+            .map(|t| FoundLink {
+                target: (*t).to_owned(),
+                context: format!("see {t}"),
+            })
+            .collect()
+    }
+
+    #[test]
+    fn resolves_by_path_then_stem_then_title() {
+        let mut index = Index::in_memory().unwrap();
+        index
+            .upsert(&summary("Deep/Cache.md", "Caching", 1), "", &[])
+            .unwrap();
+        index
+            .upsert(&summary("Cache.md", "Cache basics", 1), "", &[])
+            .unwrap();
+        index
+            .upsert(&summary("Other.md", "Queues", 1), "", &[])
+            .unwrap();
+        assert_eq!(index.resolve("cache").unwrap().unwrap().path, "Cache.md");
+        assert_eq!(
+            index.resolve("Deep/Cache").unwrap().unwrap().path,
+            "Deep/Cache.md"
+        );
+        assert_eq!(index.resolve("QUEUES").unwrap().unwrap().path, "Other.md");
+        assert!(index.resolve("nope").unwrap().is_none());
+    }
+
+    #[test]
+    fn backlinks_match_any_key_once_per_source_and_drop_with_source() {
+        let mut index = Index::in_memory().unwrap();
+        index
+            .upsert(&summary("Cache.md", "Caching", 1), "", &[])
+            .unwrap();
+        index
+            .upsert(
+                &summary("a.md", "A", 2),
+                "",
+                &links(&["Cache", "caching#ttl"]),
+            )
+            .unwrap();
+        index
+            .upsert(&summary("Dir/b.md", "B", 3), "", &links(&["Cache.md"]))
+            .unwrap();
+        index
+            .upsert(&summary("c.md", "C", 4), "", &links(&["Elsewhere"]))
+            .unwrap();
+        let back = index.backlinks("Cache.md").unwrap();
+        let paths: Vec<_> = back.iter().map(|b| b.note.path.as_str()).collect();
+        assert_eq!(paths, ["Dir/b.md", "a.md"]);
+        assert_eq!(back[1].context, "see Cache");
+        index.remove_prefix("Dir").unwrap();
+        assert_eq!(index.backlinks("Cache.md").unwrap().len(), 1);
+        assert_eq!(
+            index.sources_linking_to(&["cache".into()]).unwrap(),
+            ["a.md"]
+        );
+    }
+
     #[test]
     fn recent_is_newest_first() {
         let mut index = Index::in_memory().unwrap();
-        index.upsert(&summary("a.md", "A", 1), "").unwrap();
-        index.upsert(&summary("b.md", "B", 5), "").unwrap();
+        index.upsert(&summary("a.md", "A", 1), "", &[]).unwrap();
+        index.upsert(&summary("b.md", "B", 5), "", &[]).unwrap();
         let recent = index.recent(10).unwrap();
         assert_eq!(recent[0].path, "b.md");
         assert_eq!(recent[0].tags, vec!["caching"]);

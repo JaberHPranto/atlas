@@ -9,6 +9,7 @@ import { useNavigate, useParams } from "@tanstack/react-router";
 import type { DragEvent, MouseEvent } from "react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { TreeNode } from "@/core/platform";
+import { onNewEntryRequest } from "@/core/ui/requests";
 import { flushPendingSaves } from "@/core/vault/pending-saves";
 import {
   useCreateFolder,
@@ -262,6 +263,9 @@ export function Explorer() {
       openNote(node.path);
     }
   };
+
+  // The command palette asks for a new note or folder through a shell event.
+  useEffect(() => onNewEntryRequest(startNew));
 
   // Ctrl+N / Ctrl+Shift+N work anywhere in the app, like VS Code.
   useEffect(() => {

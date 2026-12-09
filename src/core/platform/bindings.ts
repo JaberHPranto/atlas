@@ -105,12 +105,54 @@ async entryTrash(path: string) : Promise<Result<null, AppError>> {
     if(e instanceof Error) throw e;
     else return { status: "error", error: e  as any };
 }
+},
+/**
+ * Notes that link to the note at `path`.
+ */
+async noteBacklinks(path: string) : Promise<Result<Backlink[], AppError>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("note_backlinks", { path }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * The note a `[[link]]` points to, or `None` if no note matches yet.
+ */
+async linkResolve(target: string) : Promise<Result<NoteSummary | null, AppError>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("link_resolve", { target }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+async settingsGet() : Promise<Settings> {
+    return await TAURI_INVOKE("settings_get");
+},
+/**
+ * Opens (or creates) the vault at `path`, or the default location when
+ * `path` is `None`, remembers the choice and watches the new folder.
+ */
+async vaultOpen(path: string | null) : Promise<Result<VaultInfo, AppError>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("vault_open", { path }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
 }
 }
 
 /** user-defined events **/
 
 
+export const events = __makeEvents__<{
+vaultChanged: VaultChanged
+}>({
+vaultChanged: "vault-changed"
+})
 
 /** user-defined constants **/
 
@@ -119,6 +161,10 @@ async entryTrash(path: string) : Promise<Result<null, AppError>> {
 /** user-defined types **/
 
 export type AppError = { kind: "notFound"; message: string } | { kind: "invalidPath"; message: string } | { kind: "alreadyExists"; message: string } | { kind: "invalidNote"; message: string } | { kind: "io"; message: string } | { kind: "index"; message: string } | { kind: "vaultClosed" }
+/**
+ * A note that links to another, with the line the link sits on.
+ */
+export type Backlink = { note: NoteSummary; context: string }
 export type Frontmatter = { 
 /**
  * Stable ULID; survives renames and moves.
@@ -155,10 +201,23 @@ export type SearchHit = { note: NoteSummary;
  * A short excerpt; matched words are wrapped in `\u{2}` … `\u{3}`.
  */
 snippet: string }
+export type Settings = { 
+/**
+ * Absolute path of the vault folder; `None` means the default location.
+ */
+vaultPath: string | null }
 /**
  * One entry of the library tree: a folder with children, or a note.
  */
 export type TreeNode = { type: "folder"; name: string; path: string; children: TreeNode[] } | { type: "note"; name: string; path: string; title: string; kind: NoteKind }
+/**
+ * Sent to the UI after files changed outside Atlas.
+ */
+export type VaultChanged = { 
+/**
+ * Vault-relative paths of notes or folders that changed.
+ */
+paths: string[] }
 export type VaultInfo = { root: string; noteCount: number }
 
 /** tauri-specta globals **/

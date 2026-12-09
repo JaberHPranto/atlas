@@ -9,6 +9,7 @@ import {
   MinusSignIcon,
   QuoteDownIcon,
   SmileIcon,
+  Table01Icon,
   TextIcon,
 } from "@hugeicons/core-free-icons";
 import type { IconSvgElement } from "@hugeicons/react";
@@ -110,6 +111,15 @@ export const BLOCK_COMMANDS: BlockCommand[] = [
     keywords: ["snippet", "pre", "codeblock"],
     hint: "```",
     apply: (c) => c.toggleCodeBlock(),
+  },
+  {
+    id: "table",
+    title: "Table",
+    description: "Rows and columns, saved as a Markdown table",
+    icon: Table01Icon,
+    keywords: ["grid", "columns", "rows", "compare"],
+    apply: (c) => c.insertTable({ rows: 3, cols: 3, withHeaderRow: true }),
+    insertOnly: true,
   },
   {
     id: "divider",

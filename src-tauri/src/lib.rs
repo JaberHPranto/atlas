@@ -3,39 +3,56 @@
 
 mod commands;
 mod error;
+mod settings;
 mod vault;
+mod watcher;
 
 use std::path::PathBuf;
 use std::sync::Mutex;
 
 use tauri::Manager;
-use tauri_specta::{collect_commands, Builder};
+use tauri_specta::{collect_commands, collect_events, Builder};
 
 use commands::AppState;
 
 /// The command list, shared by the app and the bindings export below.
 fn specta_builder() -> Builder<tauri::Wry> {
-    Builder::<tauri::Wry>::new().commands(collect_commands![
-        commands::vault_info,
-        commands::vault_tree,
-        commands::vault_reindex,
-        commands::note_read,
-        commands::note_save,
-        commands::note_create,
-        commands::folder_create,
-        commands::notes_recent,
-        commands::notes_search,
-        commands::entry_rename,
-        commands::entry_move,
-        commands::entry_trash,
-    ])
+    Builder::<tauri::Wry>::new()
+        .commands(collect_commands![
+            commands::vault_info,
+            commands::vault_tree,
+            commands::vault_reindex,
+            commands::note_read,
+            commands::note_save,
+            commands::note_create,
+            commands::folder_create,
+            commands::notes_recent,
+            commands::notes_search,
+            commands::entry_rename,
+            commands::entry_move,
+            commands::entry_trash,
+            commands::note_backlinks,
+            commands::link_resolve,
+            commands::settings_get,
+            commands::vault_open,
+        ])
+        .events(collect_events![watcher::VaultChanged])
 }
 
-/// Where the vault lives: `$ATLAS_VAULT` if set, else `~/Documents/Atlas`.
+/// Where the vault lives: `$ATLAS_VAULT` if set, else the folder chosen in
+/// settings, else `~/Documents/Atlas`.
 fn vault_root(app: &tauri::AppHandle) -> PathBuf {
     if let Some(custom) = std::env::var_os("ATLAS_VAULT") {
         return PathBuf::from(custom);
     }
+    if let Some(chosen) = settings::load(app).vault_path {
+        return PathBuf::from(chosen);
+    }
+    default_vault_root(app)
+}
+
+/// `~/Documents/Atlas` (or `~/Atlas` without a Documents folder).
+pub(crate) fn default_vault_root(app: &tauri::AppHandle) -> PathBuf {
     app.path()
         .document_dir()
         .or_else(|_| app.path().home_dir())
@@ -48,6 +65,7 @@ pub fn run() {
     let builder = specta_builder();
 
     tauri::Builder::default()
+        .plugin(tauri_plugin_dialog::init())
         .invoke_handler(builder.invoke_handler())
         .setup(move |app| {
             builder.mount_events(app);
@@ -59,8 +77,12 @@ pub fn run() {
                     None
                 }
             };
+            let watching = vault
+                .as_ref()
+                .and_then(|_| watcher::watch(app.handle(), &root));
             app.manage(AppState {
                 vault: Mutex::new(vault),
+                watcher: Mutex::new(watching),
             });
             Ok(())
         })

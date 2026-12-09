@@ -3,16 +3,19 @@
 
 use std::sync::Mutex;
 
-use tauri::State;
+use tauri::{AppHandle, State};
 
 use crate::error::{AppError, Result};
-use crate::vault::index::{NoteSummary, SearchHit};
+use crate::settings::Settings;
+use crate::vault::index::{Backlink, NoteSummary, SearchHit};
 use crate::vault::note::NoteKind;
 use crate::vault::{Note, TreeNode, Vault, VaultInfo};
 
 /// The open vault. `None` only if opening failed at startup.
 pub struct AppState {
     pub vault: Mutex<Option<Vault>>,
+    /// Keeps the file watcher alive; replaced when the vault moves.
+    pub watcher: Mutex<Option<crate::watcher::VaultWatcher>>,
 }
 
 fn with_vault<T>(
@@ -116,4 +119,63 @@ pub fn entry_move(state: State<'_, AppState>, path: String, to_folder: String) -
 #[specta::specta]
 pub fn entry_trash(state: State<'_, AppState>, path: String) -> Result<()> {
     with_vault(&state, |v| v.trash(&path))
+}
+
+/// Notes that link to the note at `path`.
+#[tauri::command]
+#[specta::specta]
+pub fn note_backlinks(state: State<'_, AppState>, path: String) -> Result<Vec<Backlink>> {
+    with_vault(&state, |v| v.backlinks(&path))
+}
+
+/// The note a `[[link]]` points to, or `None` if no note matches yet.
+#[tauri::command]
+#[specta::specta]
+pub fn link_resolve(state: State<'_, AppState>, target: String) -> Result<Option<NoteSummary>> {
+    if target.len() > 500 {
+        return Err(AppError::InvalidNote("link target too long".into()));
+    }
+    with_vault(&state, |v| v.resolve_link(&target))
+}
+
+#[tauri::command]
+#[specta::specta]
+pub fn settings_get(app: AppHandle) -> Settings {
+    crate::settings::load(&app)
+}
+
+/// Opens (or creates) the vault at `path`, or the default location when
+/// `path` is `None`, remembers the choice and watches the new folder.
+#[tauri::command]
+#[specta::specta]
+pub fn vault_open(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    path: Option<String>,
+) -> Result<VaultInfo> {
+    let root = match &path {
+        Some(p) => crate::settings::checked_vault_dir(p)?,
+        None => crate::default_vault_root(&app),
+    };
+    // Open first, so a bad folder leaves the current vault untouched.
+    let opened = Vault::open(&root)?;
+    let info = opened.info()?;
+    *state
+        .vault
+        .lock()
+        .map_err(|_| AppError::Index("vault lock poisoned".into()))? = Some(opened);
+    // Swap the watcher outside the vault lock: the old one may be mid-event.
+    let watching = crate::watcher::watch(&app, &root);
+    let old = std::mem::replace(
+        &mut *state
+            .watcher
+            .lock()
+            .map_err(|_| AppError::Index("watcher lock poisoned".into()))?,
+        watching,
+    );
+    drop(old);
+    let mut settings = crate::settings::load(&app);
+    settings.vault_path = path.map(|_| root.to_string_lossy().into_owned());
+    crate::settings::save(&app, &settings)?;
+    Ok(info)
 }

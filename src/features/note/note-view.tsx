@@ -1,9 +1,11 @@
 import { CheckmarkCircle01Icon, Clock01Icon } from "@hugeicons/core-free-icons";
 import { Link } from "@tanstack/react-router";
+import { useUiPref } from "@/core/ui/prefs";
 import { KIND_LABEL } from "@/core/vault/format";
 import { useNote, useSaveNote } from "@/core/vault/queries";
 import { useSubjectTone } from "@/core/vault/subjects";
 import { Icon, PencilLine, Pill } from "@/design";
+import { Backlinks } from "./backlinks";
 import { Editor } from "./editor/editor";
 import { NoteTitle } from "./note-title";
 import type { SaveStatus } from "./use-autosave";
@@ -13,6 +15,7 @@ export function NoteView({ path }: { path: string }) {
   const note = useNote(path);
   const save = useSaveNote(path);
   const subjectTone = useSubjectTone();
+  const zen = useUiPref("zen");
   const autosave = useAutosave((markdown: string) =>
     save.mutateAsync(markdown)
   );
@@ -39,16 +42,18 @@ export function NoteView({ path }: { path: string }) {
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <header className="border-line flex h-16 shrink-0 items-center gap-2.5 border-b px-6 text-[13.5px]">
-        {folderParts.map((part) => (
-          <span className="text-faint" key={part}>
-            {part} <span className="px-1">/</span>
-          </span>
-        ))}
-        <span className="font-semibold">{summary.title}</span>
-        <span className="flex-1" />
-        <SaveIndicator status={autosave.status} />
-      </header>
+      {zen ? null : (
+        <header className="border-line flex h-16 shrink-0 items-center gap-2.5 border-b px-6 text-[13.5px]">
+          {folderParts.map((part) => (
+            <span className="text-faint" key={part}>
+              {part} <span className="px-1">/</span>
+            </span>
+          ))}
+          <span className="font-semibold">{summary.title}</span>
+          <span className="flex-1" />
+          <SaveIndicator status={autosave.status} />
+        </header>
+      )}
 
       <div className="min-h-0 flex-1 overflow-y-auto">
         <article className="mx-auto min-h-full max-w-[800px] py-9 pr-12 pl-24">
@@ -68,7 +73,8 @@ export function NoteView({ path }: { path: string }) {
           <div className="mt-0.5 mb-6">
             <PencilLine width={200} />
           </div>
-          <Editor initialMarkdown={body} onChange={autosave.queue} />
+          <Editor markdown={body} onChange={autosave.queue} />
+          <Backlinks path={summary.path} />
         </article>
       </div>
     </div>

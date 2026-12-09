@@ -2,10 +2,14 @@
 //! `<vault>/.atlas/index.db`. All file access for notes goes through here.
 
 pub mod index;
+pub mod links;
 pub mod note;
 pub mod paths;
 
+use std::collections::hash_map::DefaultHasher;
+use std::collections::HashMap;
 use std::fs;
+use std::hash::{Hash, Hasher};
 use std::path::{Path, PathBuf};
 use std::time::UNIX_EPOCH;
 
@@ -13,7 +17,7 @@ use serde::Serialize;
 use walkdir::WalkDir;
 
 use crate::error::{AppError, Result};
-use index::{Index, NoteSummary, SearchHit};
+use index::{note_keys, Backlink, Index, NoteSummary, SearchHit};
 use note::{Frontmatter, NoteKind};
 
 const WELCOME: &str = include_str!("welcome.md");
@@ -55,6 +59,9 @@ pub enum TreeNode {
 pub struct Vault {
     root: PathBuf,
     index: Index,
+    /// Content hashes of files Atlas itself just wrote, so the file watcher can
+    /// tell our own saves from edits made in another app.
+    own_writes: HashMap<PathBuf, u64>,
 }
 
 impl Vault {
@@ -66,7 +73,11 @@ impl Vault {
         fs::create_dir_all(root.join(".atlas"))?;
         fs::create_dir_all(root.join("_attachments"))?;
         let index = Index::open(&root.join(".atlas").join("index.db"))?;
-        let mut vault = Self { root, index };
+        let mut vault = Self {
+            root,
+            index,
+            own_writes: HashMap::new(),
+        };
         if is_new {
             vault.seed()?;
         }
@@ -90,6 +101,10 @@ impl Vault {
             note::render(&front, WELCOME)?,
         )?;
         Ok(())
+    }
+
+    pub fn root(&self) -> &Path {
+        &self.root
     }
 
     pub fn info(&self) -> Result<VaultInfo> {
@@ -124,7 +139,7 @@ impl Vault {
         let text = fs::read_to_string(absolute)?;
         let (front, body) = note::parse(&text)?;
         let summary = self.summarize(absolute, &front, &body)?;
-        self.index.upsert(&summary, &body)?;
+        self.index.upsert(&summary, &body, &links::extract(&body))?;
         Ok(summary)
     }
 
@@ -233,7 +248,7 @@ impl Vault {
         if front.title.is_empty() {
             front.title = note::first_heading(body).unwrap_or_else(|| stem_of(&absolute));
         }
-        write_atomic(&absolute, &note::render(&front, body)?)?;
+        self.write(&absolute, &note::render(&front, body)?)?;
         self.index_file(&absolute)
     }
 
@@ -256,7 +271,7 @@ impl Vault {
             created: today(),
             ..Frontmatter::default()
         };
-        fs::write(&absolute, note::render(&front, "")?)?;
+        self.write(&absolute, &note::render(&front, "")?)?;
         self.index_file(&absolute)
     }
 
@@ -277,8 +292,10 @@ impl Vault {
 
     /// Renames a note or folder in place and returns its new path. Renaming a
     /// note also updates its frontmatter title, so the title and file agree.
+    /// Links to the renamed note (or to notes in a renamed folder) are updated.
     pub fn rename(&mut self, path: &str, new_name: &str) -> Result<String> {
         let source = self.existing_entry(path)?;
+        let before = self.index.notes_under(path)?;
         let parent = source.parent().unwrap_or(&self.root).to_path_buf();
         let is_note = source.is_file();
         let display = new_name.trim().trim_end_matches(".md").trim().to_owned();
@@ -301,13 +318,16 @@ impl Vault {
             let text = fs::read_to_string(&target)?;
             let (mut front, body) = note::parse(&text)?;
             front.title = display;
-            write_atomic(&target, &note::render(&front, &body)?)?;
+            self.write(&target, &note::render(&front, &body)?)?;
         }
-        self.reindex_moved(path, &target)
+        let new_path = self.reindex_moved(path, &target)?;
+        self.relink(&before, path, &new_path)?;
+        Ok(new_path)
     }
 
     /// Moves a note or folder into `to_folder` ("" for the root) and returns
     /// its new path. A folder can't move into itself or its own subfolders.
+    /// Path-style links (`[[Folder/Note]]`) to what moved are updated.
     pub fn move_entry(&mut self, path: &str, to_folder: &str) -> Result<String> {
         let source = self.existing_entry(path)?;
         let dest_dir = paths::resolve(&self.root, to_folder)?;
@@ -329,8 +349,11 @@ impl Vault {
         if target.exists() {
             return Err(AppError::AlreadyExists(self.relative(&target)?));
         }
+        let before = self.index.notes_under(path)?;
         fs::rename(&source, &target)?;
-        self.reindex_moved(path, &target)
+        let new_path = self.reindex_moved(path, &target)?;
+        self.relink(&before, path, &new_path)?;
+        Ok(new_path)
     }
 
     /// Moves a note or folder into `.atlas/trash/<id>/`, so a delete can be
@@ -344,6 +367,58 @@ impl Vault {
         fs::create_dir_all(&bin)?;
         fs::rename(&source, bin.join(name))?;
         self.index.remove_prefix(path)
+    }
+
+    /// Writes a note atomically and remembers it as our own write.
+    fn write(&mut self, absolute: &Path, contents: &str) -> Result<()> {
+        write_atomic(absolute, contents)?;
+        self.own_writes
+            .insert(absolute.to_path_buf(), content_hash(contents));
+        Ok(())
+    }
+
+    /// Brings the index up to date after files changed on disk (from the file
+    /// watcher). Returns the vault-relative paths that changed because of
+    /// another app; changes that are only echoes of Atlas's own writes are
+    /// dropped. Folder renames arrive as a removed and an added path.
+    pub fn sync_paths(&mut self, changed: &[PathBuf]) -> Result<Vec<String>> {
+        let mut outside = Vec::new();
+        for absolute in changed {
+            let Some(path) = paths::to_relative(&self.root, absolute) else {
+                continue;
+            };
+            // Skip the vault itself, Atlas's own folders and our temp files.
+            if path.is_empty() || path.split('/').any(paths::is_ignored) || path.ends_with(".tmp") {
+                continue;
+            }
+            let is_markdown = path.ends_with(".md");
+            if absolute.is_file() {
+                if !is_markdown {
+                    continue;
+                }
+                let text = fs::read_to_string(absolute)?;
+                if self.own_writes.get(absolute) == Some(&content_hash(&text)) {
+                    self.own_writes.remove(absolute);
+                    continue;
+                }
+                if let Err(err) = self.index_file(absolute) {
+                    eprintln!("atlas: skipped {}: {err}", absolute.display());
+                    continue;
+                }
+            } else if absolute.is_dir() {
+                for file in markdown_files(absolute) {
+                    if let Err(err) = self.index_file(&file) {
+                        eprintln!("atlas: skipped {}: {err}", file.display());
+                    }
+                }
+            } else {
+                // Gone: drop it (a note, or everything under a folder).
+                self.own_writes.remove(absolute);
+                self.index.remove_prefix(&path)?;
+            }
+            outside.push(path);
+        }
+        Ok(outside)
     }
 
     /// Resolves a path that must already exist and must not be the root.
@@ -379,6 +454,61 @@ impl Vault {
         self.relative(target)
     }
 
+    /// After `old_prefix` became `new_prefix`: rewrites links in every note that
+    /// pointed at one of the `moved` notes by a name that no longer matches.
+    fn relink(&mut self, moved: &[NoteSummary], old_prefix: &str, new_prefix: &str) -> Result<()> {
+        let mut renames: Vec<(String, String)> = Vec::new();
+        for old in moved {
+            let new_path = format!("{new_prefix}{}", &old.path[old_prefix.len()..]);
+            let Some(new) = self.index.get(&new_path)? else {
+                continue;
+            };
+            let (old_stem, old_path, old_title) = note_keys(old);
+            let (new_stem, new_path_key, new_title) = note_keys(&new);
+            let stem_target = stem_of(Path::new(&new.path));
+            let path_target = new.path.trim_end_matches(".md").to_owned();
+            if old_path != new_path_key {
+                renames.push((old_path, path_target));
+            }
+            if old_stem != new_stem {
+                renames.push((old_stem, stem_target.clone()));
+            }
+            if old_title != new_title {
+                renames.push((old_title, stem_target));
+            }
+        }
+        if renames.is_empty() {
+            return Ok(());
+        }
+        let keys: Vec<String> = renames.iter().map(|(k, _)| k.clone()).collect();
+        for source in self.index.sources_linking_to(&keys)? {
+            let absolute = paths::resolve_note(&self.root, &source)?;
+            let text = fs::read_to_string(&absolute)?;
+            let (front, body) = note::parse(&text)?;
+            let rewritten = links::rewrite(&body, |key| {
+                renames
+                    .iter()
+                    .find(|(old, _)| old == key)
+                    .map(|(_, new)| new.clone())
+            });
+            if let Some(body) = rewritten {
+                self.write(&absolute, &note::render(&front, &body)?)?;
+                self.index_file(&absolute)?;
+            }
+        }
+        Ok(())
+    }
+
+    /// The note a `[[link]]` target points to, if any.
+    pub fn resolve_link(&self, target: &str) -> Result<Option<NoteSummary>> {
+        self.index.resolve(target)
+    }
+
+    pub fn backlinks(&self, path: &str) -> Result<Vec<Backlink>> {
+        paths::resolve_note(&self.root, path)?;
+        self.index.backlinks(path)
+    }
+
     pub fn recent(&self, limit: u32) -> Result<Vec<NoteSummary>> {
         self.index.recent(limit)
     }
@@ -409,6 +539,12 @@ fn checked_name(name: &str) -> Result<String> {
         return Err(AppError::InvalidPath(format!("{stem} is reserved")));
     }
     Ok(stem)
+}
+
+fn content_hash(text: &str) -> u64 {
+    let mut hasher = DefaultHasher::new();
+    text.hash(&mut hasher);
+    hasher.finish()
 }
 
 fn new_id() -> String {
@@ -608,6 +744,76 @@ mod tests {
             Err(AppError::AlreadyExists(_))
         ));
         assert_eq!(vault.move_entry(&a.path, "").unwrap(), a.path);
+    }
+
+    #[test]
+    fn renaming_a_note_rewrites_links_to_it() {
+        let (_dir, mut vault) = temp_vault();
+        let target = vault.create("", "Rate limiter", NoteKind::Note).unwrap();
+        let a = vault.create("", "A", NoteKind::Note).unwrap();
+        vault
+            .save(
+                &a.path,
+                "See [[rate limiter|limits]] and [[Rate limiter#Algorithms]].\n`[[Rate limiter]]`",
+            )
+            .unwrap();
+        assert_eq!(vault.backlinks(&target.path).unwrap().len(), 1);
+
+        let renamed = vault.rename(&target.path, "Token bucket").unwrap();
+        let body = vault.read(&a.path).unwrap().body;
+        assert!(body.contains("[[Token bucket|limits]]"));
+        assert!(body.contains("[[Token bucket#Algorithms]]"));
+        assert!(body.contains("`[[Rate limiter]]`"), "code is untouched");
+        assert_eq!(vault.backlinks(&renamed).unwrap()[0].note.path, a.path);
+    }
+
+    #[test]
+    fn moving_a_folder_rewrites_path_links_only() {
+        let (_dir, mut vault) = temp_vault();
+        vault.create_folder("", "Old").unwrap();
+        vault.create_folder("", "New").unwrap();
+        vault.create("Old", "Cache", NoteKind::Note).unwrap();
+        let a = vault.create("", "A", NoteKind::Note).unwrap();
+        vault.save(&a.path, "[[Old/Cache]] and [[Cache]]").unwrap();
+        vault.move_entry("Old", "New").unwrap();
+        assert_eq!(
+            vault.read(&a.path).unwrap().body.trim(),
+            "[[New/Old/Cache]] and [[Cache]]"
+        );
+        assert_eq!(
+            vault.resolve_link("cache").unwrap().unwrap().path,
+            "New/Old/Cache.md"
+        );
+    }
+
+    #[test]
+    fn sync_ignores_own_writes_and_picks_up_outside_edits() {
+        let (_dir, mut vault) = temp_vault();
+        let root = vault.root().to_path_buf();
+        let note = vault.create("", "Queue", NoteKind::Note).unwrap();
+        vault.save(&note.path, "first").unwrap();
+        let file = root.join("Queue.md");
+        assert!(vault
+            .sync_paths(std::slice::from_ref(&file))
+            .unwrap()
+            .is_empty());
+
+        fs::write(&file, "---\ntitle: Queue\n---\nedited in vim [[Other]]\n").unwrap();
+        let outside = root.join("Outside.md");
+        fs::write(&outside, "# From elsewhere\n").unwrap();
+        let changed = vault
+            .sync_paths(&[file.clone(), outside.clone(), root.join(".atlas/x")])
+            .unwrap();
+        assert_eq!(changed, ["Queue.md", "Outside.md"]);
+        assert_eq!(vault.search("vim", 5).unwrap().len(), 1);
+        assert_eq!(
+            vault.resolve_link("from elsewhere").unwrap().unwrap().path,
+            "Outside.md"
+        );
+
+        fs::remove_file(&outside).unwrap();
+        assert_eq!(vault.sync_paths(&[outside]).unwrap(), ["Outside.md"]);
+        assert!(vault.resolve_link("Outside").unwrap().is_none());
     }
 
     #[test]
