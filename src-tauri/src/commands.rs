@@ -98,3 +98,22 @@ pub fn notes_search(
     }
     with_vault(&state, |v| v.search(&query, limit.min(MAX_LIMIT)))
 }
+
+#[tauri::command]
+#[specta::specta]
+pub fn entry_rename(state: State<'_, AppState>, path: String, new_name: String) -> Result<String> {
+    with_vault(&state, |v| v.rename(&path, &new_name))
+}
+
+#[tauri::command]
+#[specta::specta]
+pub fn entry_move(state: State<'_, AppState>, path: String, to_folder: String) -> Result<String> {
+    with_vault(&state, |v| v.move_entry(&path, &to_folder))
+}
+
+/// Moves a note or folder to the vault's trash (`.atlas/trash`); nothing is erased.
+#[tauri::command]
+#[specta::specta]
+pub fn entry_trash(state: State<'_, AppState>, path: String) -> Result<()> {
+    with_vault(&state, |v| v.trash(&path))
+}

@@ -78,6 +78,33 @@ async notesSearch(query: string, limit: number) : Promise<Result<SearchHit[], Ap
     if(e instanceof Error) throw e;
     else return { status: "error", error: e  as any };
 }
+},
+async entryRename(path: string, newName: string) : Promise<Result<string, AppError>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("entry_rename", { path, newName }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+async entryMove(path: string, toFolder: string) : Promise<Result<string, AppError>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("entry_move", { path, toFolder }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * Moves a note or folder to the vault's trash (`.atlas/trash`); nothing is erased.
+ */
+async entryTrash(path: string) : Promise<Result<null, AppError>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("entry_trash", { path }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
 }
 }
 
@@ -91,7 +118,7 @@ async notesSearch(query: string, limit: number) : Promise<Result<SearchHit[], Ap
 
 /** user-defined types **/
 
-export type AppError = { kind: "notFound"; message: string } | { kind: "invalidPath"; message: string } | { kind: "invalidNote"; message: string } | { kind: "io"; message: string } | { kind: "index"; message: string } | { kind: "vaultClosed" }
+export type AppError = { kind: "notFound"; message: string } | { kind: "invalidPath"; message: string } | { kind: "alreadyExists"; message: string } | { kind: "invalidNote"; message: string } | { kind: "io"; message: string } | { kind: "index"; message: string } | { kind: "vaultClosed" }
 export type Frontmatter = { 
 /**
  * Stable ULID; survives renames and moves.

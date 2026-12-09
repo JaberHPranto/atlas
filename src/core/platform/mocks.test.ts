@@ -20,3 +20,48 @@ describe("mock vault", () => {
     });
   });
 });
+
+describe("mock vault file operations", () => {
+  it("renames notes and folders, carrying children along", async () => {
+    const vault = createMockVault();
+    const note = await vault.rename(
+      "Concepts/Consistent hashing.md",
+      "Hash rings"
+    );
+    expect(note).toBe("Concepts/Hash rings.md");
+    expect((await vault.read(note)).front.title).toBe("Hash rings");
+    const folder = await vault.rename("Concepts", "Ideas");
+    expect(folder).toBe("Ideas");
+    await expect(vault.read("Ideas/Hash rings.md")).resolves.toBeTruthy();
+    await expect(vault.rename(folder, "AI Design")).rejects.toMatchObject({
+      kind: "alreadyExists",
+    });
+  });
+
+  it("moves into folders but never into itself", async () => {
+    const vault = createMockVault();
+    await vault.createFolder("Concepts", "Inner");
+    await expect(
+      vault.move("Concepts", "Concepts/Inner")
+    ).rejects.toMatchObject({
+      kind: "invalidPath",
+    });
+    const moved = await vault.move(
+      "AI Design/Eval harness.md",
+      "Concepts/Inner"
+    );
+    expect(moved).toBe("Concepts/Inner/Eval harness.md");
+    const tree = await vault.tree();
+    const concepts = tree.find((n) => n.path === "Concepts");
+    expect(concepts?.type === "folder" && concepts.children[0]?.path).toBe(
+      "Concepts/Inner"
+    );
+  });
+
+  it("trashes a folder and everything in it", async () => {
+    const vault = createMockVault();
+    await vault.trash("System Design");
+    const recent = await vault.recent(20);
+    expect(recent.some((n) => n.path.startsWith("System Design/"))).toBe(false);
+  });
+});

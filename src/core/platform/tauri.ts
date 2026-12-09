@@ -14,4 +14,11 @@ export const tauriVault: VaultApi = {
   recent: async (limit) => unwrap(await commands.notesRecent(limit)),
   search: async (query, limit) =>
     unwrap(await commands.notesSearch(query, limit)),
+  rename: async (path, newName) =>
+    unwrap(await commands.entryRename(path, newName)),
+  move: async (path, toFolder) =>
+    unwrap(await commands.entryMove(path, toFolder)),
+  trash: async (path) => {
+    unwrap(await commands.entryTrash(path));
+  },
 };
