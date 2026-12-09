@@ -10,6 +10,8 @@ pub enum AppError {
     NotFound(String),
     #[error("invalid path: {0}")]
     InvalidPath(String),
+    #[error("already exists: {0}")]
+    AlreadyExists(String),
     #[error("invalid note: {0}")]
     InvalidNote(String),
     #[error("file error: {0}")]

@@ -67,9 +67,21 @@ pub fn file_stem_for(title: &str) -> String {
     let trimmed: String = collapsed.chars().take(80).collect();
     if trimmed.is_empty() {
         "Untitled".to_owned()
+    } else if is_windows_reserved(&trimmed) {
+        // Windows refuses files named like devices ("CON", "nul.md"), on any drive.
+        format!("{trimmed} note")
     } else {
         trimmed
     }
+}
+
+/// Device names Windows reserves regardless of extension.
+fn is_windows_reserved(stem: &str) -> bool {
+    const RESERVED: [&str; 22] = [
+        "CON", "PRN", "AUX", "NUL", "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8",
+        "COM9", "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9",
+    ];
+    RESERVED.contains(&stem.to_uppercase().as_str())
 }
 
 /// True for hidden files and Atlas's own folders, which the tree and index skip.
@@ -106,6 +118,8 @@ mod tests {
             "URL shortener part 2 3"
         );
         assert_eq!(file_stem_for("   "), "Untitled");
+        assert_eq!(file_stem_for("con"), "con note");
+        assert_eq!(file_stem_for("Console"), "Console");
         assert_eq!(file_stem_for("ক্যাশিং"), "ক্যাশিং");
     }
 }

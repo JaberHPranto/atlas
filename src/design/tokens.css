@@ -40,8 +40,7 @@
   --glass: rgb(26 29 36 / 0.82);
   --shadow-pop: 0 24px 60px rgb(0 0 0 / 0.5), 0 2px 8px rgb(0 0 0 / 0.3);
   --highlight: inset 0 1px 0 rgb(255 255 255 / 0.04);
-  --rule: rgb(255 255 255 / 0.04);
-  --margin-line: rgb(242 139 130 / 0.28);
+  --rule: rgb(255 255 255 / 0.028);
   --marker: rgb(248 225 146 / 0.28);
   --clip: #c9ced8;
   --soft-aqua: rgb(168 218 220 / 0.13);
@@ -68,8 +67,7 @@
   --glass: rgb(255 253 248 / 0.86);
   --shadow-pop: 0 18px 40px rgb(60 48 30 / 0.14);
   --highlight: none;
-  --rule: rgb(84 140 196 / 0.2);
-  --margin-line: rgb(226 96 86 / 0.45);
+  --rule: rgb(84 140 196 / 0.12);
   --marker: rgb(248 225 146 / 0.9);
   --clip: #8a8f9a;
   --soft-aqua: rgb(168 218 220 / 0.45);

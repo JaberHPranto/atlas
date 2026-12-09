@@ -260,12 +260,123 @@ impl Vault {
         self.index_file(&absolute)
     }
 
+    /// Creates a folder inside `parent` ("" for the root). Fails if it exists.
     pub fn create_folder(&self, parent: &str, name: &str) -> Result<String> {
         let dir = paths::resolve(&self.root, parent)?;
-        let stem = paths::file_stem_for(name);
+        if !dir.is_dir() {
+            return Err(AppError::NotFound(parent.to_owned()));
+        }
+        let stem = checked_name(name)?;
         let absolute = dir.join(&stem);
-        fs::create_dir_all(&absolute)?;
-        paths::to_relative(&self.root, &absolute).ok_or(AppError::InvalidPath(stem))
+        if absolute.exists() {
+            return Err(AppError::AlreadyExists(stem));
+        }
+        fs::create_dir(&absolute)?;
+        self.relative(&absolute)
+    }
+
+    /// Renames a note or folder in place and returns its new path. Renaming a
+    /// note also updates its frontmatter title, so the title and file agree.
+    pub fn rename(&mut self, path: &str, new_name: &str) -> Result<String> {
+        let source = self.existing_entry(path)?;
+        let parent = source.parent().unwrap_or(&self.root).to_path_buf();
+        let is_note = source.is_file();
+        let display = new_name.trim().trim_end_matches(".md").trim().to_owned();
+        let stem = checked_name(&display)?;
+        let target = if is_note {
+            parent.join(format!("{stem}.md"))
+        } else {
+            parent.join(&stem)
+        };
+        if target != source {
+            // A case-only rename ("api" to "API") is allowed on case-insensitive disks.
+            let case_only =
+                target.to_string_lossy().to_lowercase() == source.to_string_lossy().to_lowercase();
+            if target.exists() && !case_only {
+                return Err(AppError::AlreadyExists(self.relative(&target)?));
+            }
+            fs::rename(&source, &target)?;
+        }
+        if is_note {
+            let text = fs::read_to_string(&target)?;
+            let (mut front, body) = note::parse(&text)?;
+            front.title = display;
+            write_atomic(&target, &note::render(&front, &body)?)?;
+        }
+        self.reindex_moved(path, &target)
+    }
+
+    /// Moves a note or folder into `to_folder` ("" for the root) and returns
+    /// its new path. A folder can't move into itself or its own subfolders.
+    pub fn move_entry(&mut self, path: &str, to_folder: &str) -> Result<String> {
+        let source = self.existing_entry(path)?;
+        let dest_dir = paths::resolve(&self.root, to_folder)?;
+        if !dest_dir.is_dir() {
+            return Err(AppError::NotFound(to_folder.to_owned()));
+        }
+        if dest_dir.starts_with(&source) {
+            return Err(AppError::InvalidPath(format!(
+                "can't move {path} into itself"
+            )));
+        }
+        let name = source
+            .file_name()
+            .ok_or_else(|| AppError::InvalidPath(path.to_owned()))?;
+        let target = dest_dir.join(name);
+        if target == source {
+            return Ok(path.to_owned());
+        }
+        if target.exists() {
+            return Err(AppError::AlreadyExists(self.relative(&target)?));
+        }
+        fs::rename(&source, &target)?;
+        self.reindex_moved(path, &target)
+    }
+
+    /// Moves a note or folder into `.atlas/trash/<id>/`, so a delete can be
+    /// undone by hand. Nothing is erased from disk.
+    pub fn trash(&mut self, path: &str) -> Result<()> {
+        let source = self.existing_entry(path)?;
+        let name = source
+            .file_name()
+            .ok_or_else(|| AppError::InvalidPath(path.to_owned()))?;
+        let bin = self.root.join(".atlas").join("trash").join(new_id());
+        fs::create_dir_all(&bin)?;
+        fs::rename(&source, bin.join(name))?;
+        self.index.remove_prefix(path)
+    }
+
+    /// Resolves a path that must already exist and must not be the root.
+    fn existing_entry(&self, path: &str) -> Result<PathBuf> {
+        if path.is_empty() {
+            return Err(AppError::InvalidPath("the vault root".into()));
+        }
+        let absolute = paths::resolve(&self.root, path)?;
+        if !absolute.exists() {
+            return Err(AppError::NotFound(path.to_owned()));
+        }
+        Ok(absolute)
+    }
+
+    fn relative(&self, absolute: &Path) -> Result<String> {
+        paths::to_relative(&self.root, absolute)
+            .ok_or_else(|| AppError::InvalidPath(absolute.display().to_string()))
+    }
+
+    /// After a rename or move: drop the old paths and index everything now at `target`.
+    fn reindex_moved(&mut self, old_path: &str, target: &Path) -> Result<String> {
+        self.index.remove_prefix(old_path)?;
+        let files: Vec<PathBuf> = if target.is_dir() {
+            markdown_files(target)
+        } else {
+            vec![target.to_path_buf()]
+        };
+        for file in files {
+            if let Err(err) = self.index_file(&file) {
+                eprintln!("atlas: skipped {}: {err}", file.display());
+            }
+        }
+        self.relative(target)
     }
 
     pub fn recent(&self, limit: u32) -> Result<Vec<NoteSummary>> {
@@ -275,6 +386,29 @@ impl Vault {
     pub fn search(&self, query: &str, limit: u32) -> Result<Vec<SearchHit>> {
         self.index.search(query, limit)
     }
+}
+
+/// Every Markdown file under `dir`, skipping hidden and Atlas-owned folders.
+fn markdown_files(dir: &Path) -> Vec<PathBuf> {
+    WalkDir::new(dir)
+        .into_iter()
+        .filter_entry(|e| e.depth() == 0 || !paths::is_ignored(&e.file_name().to_string_lossy()))
+        .filter_map(std::result::Result::ok)
+        .filter(|e| e.file_type().is_file() && e.path().extension().is_some_and(|x| x == "md"))
+        .map(walkdir::DirEntry::into_path)
+        .collect()
+}
+
+/// A user-typed name made safe for disk; rejects empty and reserved names.
+fn checked_name(name: &str) -> Result<String> {
+    if name.trim().is_empty() {
+        return Err(AppError::InvalidPath("a name is required".into()));
+    }
+    let stem = paths::file_stem_for(name);
+    if paths::is_ignored(&stem) {
+        return Err(AppError::InvalidPath(format!("{stem} is reserved")));
+    }
+    Ok(stem)
 }
 
 fn new_id() -> String {
@@ -403,6 +537,110 @@ mod tests {
         assert!(!saved.id.starts_with("path:"));
         let text = fs::read_to_string(&file).unwrap();
         assert!(text.starts_with("---\nid: "));
+    }
+
+    #[test]
+    fn rename_note_updates_file_title_and_index() {
+        let (dir, mut vault) = temp_vault();
+        let note = vault.create("Concepts", "CAP", NoteKind::Concept).unwrap();
+        vault.save(&note.path, "Pick two.\n").unwrap();
+        let new_path = vault.rename(&note.path, "CAP theorem").unwrap();
+        assert_eq!(new_path, "Concepts/CAP theorem.md");
+        assert!(!dir.path().join("vault/Concepts/CAP.md").exists());
+        let read = vault.read(&new_path).unwrap();
+        assert_eq!(read.front.title, "CAP theorem");
+        assert_eq!(read.front.id, note.id);
+        assert_eq!(vault.search("pick", 10).unwrap()[0].note.path, new_path);
+    }
+
+    #[test]
+    fn rename_refuses_to_overwrite() {
+        let (_dir, mut vault) = temp_vault();
+        let a = vault.create("Concepts", "A", NoteKind::Note).unwrap();
+        vault.create("Concepts", "B", NoteKind::Note).unwrap();
+        assert!(matches!(
+            vault.rename(&a.path, "B"),
+            Err(AppError::AlreadyExists(_))
+        ));
+        assert!(matches!(
+            vault.rename(&a.path, "  "),
+            Err(AppError::InvalidPath(_))
+        ));
+        assert!(matches!(
+            vault.rename(&a.path, "_attachments"),
+            Err(AppError::InvalidPath(_))
+        ));
+    }
+
+    #[test]
+    fn rename_and_move_folders_reindex_children() {
+        let (_dir, mut vault) = temp_vault();
+        let note = vault
+            .create("System Design", "Cache", NoteKind::Note)
+            .unwrap();
+        let folder = vault.rename("System Design", "Architecture").unwrap();
+        assert_eq!(folder, "Architecture");
+        assert!(vault.read("Architecture/Cache.md").is_ok());
+        assert!(vault.read(&note.path).is_err());
+
+        let moved = vault.move_entry("Architecture", "Concepts").unwrap();
+        assert_eq!(moved, "Concepts/Architecture");
+        let recent: Vec<_> = vault
+            .recent(10)
+            .unwrap()
+            .into_iter()
+            .map(|n| n.path)
+            .collect();
+        assert!(recent.contains(&"Concepts/Architecture/Cache.md".to_owned()));
+        assert!(!recent.iter().any(|p| p.starts_with("Architecture/")));
+    }
+
+    #[test]
+    fn move_rejects_cycles_and_collisions() {
+        let (_dir, mut vault) = temp_vault();
+        vault.create_folder("Concepts", "Inner").unwrap();
+        assert!(vault.move_entry("Concepts", "Concepts/Inner").is_err());
+        assert!(vault.move_entry("Concepts", "Concepts").is_err());
+        let a = vault.create("", "Dup", NoteKind::Note).unwrap();
+        vault.create("Concepts", "Dup", NoteKind::Note).unwrap();
+        assert!(matches!(
+            vault.move_entry(&a.path, "Concepts"),
+            Err(AppError::AlreadyExists(_))
+        ));
+        assert_eq!(vault.move_entry(&a.path, "").unwrap(), a.path);
+    }
+
+    #[test]
+    fn trash_moves_out_of_the_vault_and_index() {
+        let (dir, mut vault) = temp_vault();
+        vault.create("AI Design", "RAG", NoteKind::Note).unwrap();
+        vault.trash("AI Design").unwrap();
+        assert!(!dir.path().join("vault/AI Design").exists());
+        assert!(vault
+            .recent(10)
+            .unwrap()
+            .iter()
+            .all(|n| !n.path.starts_with("AI Design/")));
+        let trash = dir.path().join("vault/.atlas/trash");
+        let bin = fs::read_dir(&trash)
+            .unwrap()
+            .next()
+            .unwrap()
+            .unwrap()
+            .path();
+        assert!(bin.join("AI Design/RAG.md").exists());
+        assert!(vault.trash("").is_err());
+    }
+
+    #[test]
+    fn create_folder_validates() {
+        let (_dir, vault) = temp_vault();
+        assert_eq!(vault.create_folder("", "Papers").unwrap(), "Papers");
+        assert!(matches!(
+            vault.create_folder("", "Papers"),
+            Err(AppError::AlreadyExists(_))
+        ));
+        assert!(vault.create_folder("Nope", "X").is_err());
     }
 
     #[test]

@@ -98,11 +98,7 @@ export function HomeView() {
         {recent.data && recent.data.length === 0 ? (
           <EmptyNotes onCreate={newNote} />
         ) : (
-          <div className="paper-ruled bg-raised relative rounded-2xl px-4.5 py-2">
-            <span
-              aria-hidden="true"
-              className="absolute inset-y-0 left-0 w-[3px] rounded-l-2xl bg-[var(--margin-line)]"
-            />
+          <div className="paper-ruled bg-raised rounded-2xl px-4.5 py-2">
             {recent.data?.map((note) => (
               <Link
                 className="border-line hover:text-aqua flex h-11 items-center gap-3 border-b px-1 last:border-b-0"

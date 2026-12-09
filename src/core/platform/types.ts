@@ -28,9 +28,15 @@ export interface VaultApi {
   ) => Promise<NoteSummary>;
   createFolder: (parent: string, name: string) => Promise<string>;
   info: () => Promise<VaultInfo>;
+  /** Moves a note or folder into `toFolder` ("" is the root); resolves to its new path. */
+  move: (path: string, toFolder: string) => Promise<string>;
   read: (path: string) => Promise<Note>;
   recent: (limit: number) => Promise<NoteSummary[]>;
+  /** Renames a note or folder; resolves to its new path. */
+  rename: (path: string, newName: string) => Promise<string>;
   save: (path: string, body: string) => Promise<NoteSummary>;
   search: (query: string, limit: number) => Promise<SearchHit[]>;
+  /** Moves a note or folder to the vault's trash. */
+  trash: (path: string) => Promise<void>;
   tree: () => Promise<TreeNode[]>;
 }

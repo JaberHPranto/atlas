@@ -22,6 +22,7 @@
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "dependencies": {
+    "@floating-ui/dom": "^1.8.0",
     "@fontsource-variable/jetbrains-mono": "^5.3.1",
     "@fontsource-variable/outfit": "^5.3.1",
     "@fontsource-variable/plus-jakarta-sans": "^5.3.1",
@@ -32,13 +33,20 @@
     "@tanstack/react-router": "^1.171.0",
     "@tauri-apps/api": "^2.13.0",
     "@tiptap/core": "^3.35.2",
+    "@tiptap/extension-code-block": "3.35.2",
+    "@tiptap/extension-code-block-lowlight": "3.35.2",
+    "@tiptap/extension-emoji": "3.35.2",
+    "@tiptap/extension-highlight": "3.35.2",
     "@tiptap/extension-list": "^3.35.2",
     "@tiptap/extensions": "^3.35.2",
     "@tiptap/markdown": "^3.35.2",
     "@tiptap/pm": "^3.35.2",
     "@tiptap/react": "^3.35.2",
     "@tiptap/starter-kit": "^3.35.2",
+    "@tiptap/suggestion": "3.35.2",
     "clsx": "^2.1.1",
+    "highlight.js": "^11.12.0",
+    "lowlight": "^3.3.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },

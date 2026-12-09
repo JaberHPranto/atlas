@@ -25,6 +25,9 @@ fn specta_builder() -> Builder<tauri::Wry> {
         commands::folder_create,
         commands::notes_recent,
         commands::notes_search,
+        commands::entry_rename,
+        commands::entry_move,
+        commands::entry_trash,
     ])
 }
 

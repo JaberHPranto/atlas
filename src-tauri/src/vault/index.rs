@@ -111,14 +111,20 @@ impl Index {
         Ok(())
     }
 
-    /// Drops a note from the index. Used by the file watcher (M1) when a file
-    /// is deleted outside Atlas.
-    #[allow(dead_code)]
-    pub fn remove(&mut self, path: &str) -> Result<()> {
-        self.conn
-            .execute("DELETE FROM notes WHERE path = ?1", params![path])?;
-        self.conn
-            .execute("DELETE FROM notes_fts WHERE path = ?1", params![path])?;
+    /// Drops a note, or every note under a folder, from the index. `prefix` is
+    /// a note path or a folder path; matching is by whole path segments, so
+    /// removing "Design" never touches "Design Patterns/x.md".
+    pub fn remove_prefix(&mut self, prefix: &str) -> Result<()> {
+        let folder_prefix = format!("{prefix}/");
+        let len = i64::try_from(folder_prefix.chars().count()).unwrap_or(i64::MAX);
+        let tx = self.conn.transaction()?;
+        for table in ["notes", "notes_fts"] {
+            tx.execute(
+                &format!("DELETE FROM {table} WHERE path = ?1 OR substr(path, 1, ?3) = ?2"),
+                params![prefix, folder_prefix, len],
+            )?;
+        }
+        tx.commit()?;
         Ok(())
     }
 
@@ -278,8 +284,23 @@ mod tests {
         assert_eq!(index.count().unwrap(), 1);
         assert_eq!(index.get("a.md").unwrap().unwrap().title, "New");
         assert!(index.search("old", 10).unwrap().is_empty());
-        index.remove("a.md").unwrap();
+        index.remove_prefix("a.md").unwrap();
         assert_eq!(index.count().unwrap(), 0);
+    }
+
+    #[test]
+    fn remove_prefix_matches_whole_segments() {
+        let mut index = Index::in_memory().unwrap();
+        index.upsert(&summary("Design/a.md", "A", 1), "").unwrap();
+        index
+            .upsert(&summary("Design/Sub/b.md", "B", 1), "")
+            .unwrap();
+        index
+            .upsert(&summary("Design Patterns/c.md", "C", 1), "")
+            .unwrap();
+        index.remove_prefix("Design").unwrap();
+        assert_eq!(index.count().unwrap(), 1);
+        assert!(index.get("Design Patterns/c.md").unwrap().is_some());
     }
 
     #[test]
