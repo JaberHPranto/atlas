@@ -127,6 +127,29 @@ export const useMoveEntry = () =>
     vault.move(input.path, input.toFolder)
   );
 
+export function useSetNoteMeta(path: string) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (input: { kind: NoteKind; tags: string[] }) =>
+      vault.setMeta(path, input.kind, input.tags),
+    onSuccess: (summary) => {
+      client.setQueryData<Note>(vaultKeys.note(path), (old) =>
+        old
+          ? {
+              ...old,
+              summary,
+              front: { ...old.front, kind: summary.kind, tags: summary.tags },
+            }
+          : old
+      );
+      client.invalidateQueries({
+        queryKey: vaultKeys.all,
+        predicate: (q) => q.queryKey[1] !== "note",
+      });
+    },
+  });
+}
+
 export const useTrashEntry = () =>
   useVaultMutation((path: string) => vault.trash(path));
 

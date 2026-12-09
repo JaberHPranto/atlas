@@ -5,6 +5,7 @@ export const KIND_LABEL: Record<NoteKind, string> = {
   concept: "Concept",
   "case-study": "Case study",
   clip: "Clip",
+  video: "Video",
 };
 
 /** "just now", "4m", "2h", "Mon", "3 Dec" — short enough for a list row. */

@@ -48,6 +48,8 @@ export const tauriVault: VaultApi = {
     return typeof picked === "string" ? picked : null;
   },
   settings: () => commands.settingsGet(),
+  setMeta: async (path, kind, tags) =>
+    unwrap(await commands.noteSetMeta(path, kind, tags)),
   trash: async (path) => {
     unwrap(await commands.entryTrash(path));
   },

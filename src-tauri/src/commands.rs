@@ -179,3 +179,15 @@ pub fn vault_open(
     crate::settings::save(&app, &settings)?;
     Ok(info)
 }
+
+/// Sets a note's kind and tags (tags are cleaned: no `#`, no duplicates).
+#[tauri::command]
+#[specta::specta]
+pub fn note_set_meta(
+    state: State<'_, AppState>,
+    path: String,
+    kind: NoteKind,
+    tags: Vec<String>,
+) -> Result<NoteSummary> {
+    with_vault(&state, |v| v.set_meta(&path, kind, &tags))
+}

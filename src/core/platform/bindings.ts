@@ -142,6 +142,17 @@ async vaultOpen(path: string | null) : Promise<Result<VaultInfo, AppError>> {
     if(e instanceof Error) throw e;
     else return { status: "error", error: e  as any };
 }
+},
+/**
+ * Sets a note's kind and tags (tags are cleaned: no `#`, no duplicates).
+ */
+async noteSetMeta(path: string, kind: NoteKind, tags: string[]) : Promise<Result<NoteSummary, AppError>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("note_set_meta", { path, kind, tags }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
 }
 }
 
@@ -186,7 +197,15 @@ export type Note = { summary: NoteSummary; front: Frontmatter;
  * Markdown body without the frontmatter.
  */
 body: string }
-export type NoteKind = "note" | "concept" | "case-study" | "clip"
+export type NoteKind = 
+/**
+ * Also what an unknown `kind:` (from another app) reads as.
+ */
+"note" | "concept" | "case-study" | "clip" | 
+/**
+ * Notes taken while studying a video (`source` is the video's URL).
+ */
+"video"
 /**
  * What the index knows about one note.
  */

@@ -53,6 +53,7 @@ const SEED: [string, string, NoteKind, string][] = [
 ];
 
 const WHITESPACE = /\s+/u;
+const LEADING_HASH = /^#+/u;
 const MARKDOWN_MARKS = /[#*_`>]|- \[[ x]\]/gu;
 const UNSAFE_NAME = /[/\\:*?"<>|#]/gu;
 const MD_EXT = /\.md$/u;
@@ -371,6 +372,34 @@ export function createMockVault(): VaultApi {
     rename: (path, newName) => later(() => rename(path, newName)),
     move: (path, toFolder) => later(() => move(path, toFolder)),
     trash: (path) => later(() => trash(path)),
+    setMeta: (path, kind, tags) =>
+      later(() => {
+        const note = getNote(path);
+        const seen = new Set<string>();
+        const clean = tags
+          .map((t) =>
+            t
+              .trim()
+              .replace(LEADING_HASH, "")
+              .split(WHITESPACE)
+              .filter(Boolean)
+              .join("-")
+          )
+          .filter((t) => {
+            const key = t.toLowerCase();
+            const fresh = t !== "" && !seen.has(key);
+            seen.add(key);
+            return fresh;
+          });
+        note.front = { ...note.front, kind, tags: clean };
+        note.summary = {
+          ...note.summary,
+          kind,
+          tags: clean,
+          updatedAt: nowSecs(),
+        };
+        return note.summary;
+      }),
     backlinks: (path) => later(() => linkersOf(path)),
     // The browser mock has no disk to watch and no folders to pick.
     onChange: () => () => undefined,

@@ -11,18 +11,23 @@
 //!
 //! Frontmatter is optional so hand-written or imported Markdown still opens.
 
+use std::collections::BTreeMap;
+
 use serde::{Deserialize, Serialize};
 
 use crate::error::{AppError, Result};
 
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, specta::Type)]
 #[serde(rename_all = "kebab-case")]
 pub enum NoteKind {
+    /// Also what an unknown `kind:` (from another app) reads as.
     #[default]
     Note,
     Concept,
     CaseStudy,
     Clip,
+    /// Notes taken while studying a video (`source` is the video's URL).
+    Video,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, specta::Type)]
@@ -42,6 +47,43 @@ pub struct Frontmatter {
     /// Creation date as `YYYY-MM-DD`.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub created: String,
+    /// Fields Atlas doesn't use (Obsidian's `aliases`, `cssclasses`, …), kept
+    /// as they were so saving a note never drops them.
+    #[serde(flatten)]
+    #[specta(skip)]
+    pub extra: BTreeMap<String, serde_yaml_ng::Value>,
+}
+
+impl NoteKind {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Note => "note",
+            Self::Concept => "concept",
+            Self::CaseStudy => "case-study",
+            Self::Clip => "clip",
+            Self::Video => "video",
+        }
+    }
+
+    /// Never fails: an unknown name is a plain note.
+    pub fn from_name(name: &str) -> Self {
+        match name {
+            "concept" => Self::Concept,
+            "case-study" => Self::CaseStudy,
+            "clip" => Self::Clip,
+            "video" => Self::Video,
+            _ => Self::Note,
+        }
+    }
+}
+
+impl<'de> Deserialize<'de> for NoteKind {
+    fn deserialize<D: serde::Deserializer<'de>>(
+        deserializer: D,
+    ) -> std::result::Result<Self, D::Error> {
+        let name = String::deserialize(deserializer)?;
+        Ok(Self::from_name(name.trim()))
+    }
 }
 
 const FENCE: &str = "---";
@@ -144,11 +186,22 @@ mod tests {
             source: Some("https://youtu.be/abc".into()),
             tags: vec!["system-design".into()],
             created: "2026-12-09".into(),
+            ..Frontmatter::default()
         };
         let text = render(&front, "Body text\n").unwrap();
         let (parsed, body) = parse(&text).unwrap();
         assert_eq!(parsed, front);
         assert_eq!(body, "Body text\n");
+    }
+
+    #[test]
+    fn keeps_unknown_fields_and_tolerates_unknown_kinds() {
+        let text = "---\ntitle: X\nkind: lecture\naliases: [Ex]\ncssclasses: wide\n---\nbody";
+        let (front, body) = parse(text).unwrap();
+        assert_eq!(front.kind, NoteKind::Note);
+        let again = render(&front, &body).unwrap();
+        assert!(again.contains("aliases:"), "{again}");
+        assert!(again.contains("cssclasses: wide"), "{again}");
     }
 
     #[test]
@@ -158,5 +211,41 @@ mod tests {
             Some("Title here".into())
         );
         assert_eq!(first_heading("no heading"), None);
+    }
+}
+
+/// Cleans tags typed by the user: trims, drops a leading `#`, turns spaces
+/// into dashes, removes empties and duplicates (ignoring case), caps the count.
+pub fn clean_tags(tags: &[String]) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    for tag in tags {
+        let cleaned: String = tag
+            .trim()
+            .trim_start_matches('#')
+            .split_whitespace()
+            .collect::<Vec<_>>()
+            .join("-")
+            .chars()
+            .filter(|c| !matches!(c, ',' | '[' | ']' | '{' | '}' | '"' | '\''))
+            .take(40)
+            .collect();
+        if !cleaned.is_empty() && !out.iter().any(|t| t.eq_ignore_ascii_case(&cleaned)) {
+            out.push(cleaned);
+        }
+        if out.len() == 20 {
+            break;
+        }
+    }
+    out
+}
+
+#[cfg(test)]
+mod tag_tests {
+    use super::clean_tags;
+
+    #[test]
+    fn cleans_tags() {
+        let raw = ["#Caching", " rate limiting ", "caching", "", "a,b"].map(String::from);
+        assert_eq!(clean_tags(&raw), ["Caching", "rate-limiting", "ab"]);
     }
 }

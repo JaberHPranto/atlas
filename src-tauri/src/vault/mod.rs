@@ -252,6 +252,16 @@ impl Vault {
         self.index_file(&absolute)
     }
 
+    /// Changes a note's kind and tags, leaving its body alone.
+    pub fn set_meta(&mut self, path: &str, kind: NoteKind, tags: &[String]) -> Result<NoteSummary> {
+        let absolute = paths::resolve_note(&self.root, path)?;
+        let (mut front, body) = note::parse(&fs::read_to_string(&absolute)?)?;
+        front.kind = kind;
+        front.tags = note::clean_tags(tags);
+        self.write(&absolute, &note::render(&front, &body)?)?;
+        self.index_file(&absolute)
+    }
+
     /// Creates a new note in `folder` (vault-relative, "" for the root).
     pub fn create(&mut self, folder: &str, title: &str, kind: NoteKind) -> Result<NoteSummary> {
         let dir = paths::resolve(&self.root, folder)?;
@@ -814,6 +824,26 @@ mod tests {
         fs::remove_file(&outside).unwrap();
         assert_eq!(vault.sync_paths(&[outside]).unwrap(), ["Outside.md"]);
         assert!(vault.resolve_link("Outside").unwrap().is_none());
+    }
+
+    #[test]
+    fn set_meta_changes_kind_and_tags_only() {
+        let (_dir, mut vault) = temp_vault();
+        let note = vault.create("", "Kafka", NoteKind::Note).unwrap();
+        vault.save(&note.path, "Partitions and offsets.").unwrap();
+        let updated = vault
+            .set_meta(
+                &note.path,
+                NoteKind::Concept,
+                &["#streaming".into(), "Streaming".into()],
+            )
+            .unwrap();
+        assert_eq!(updated.kind, NoteKind::Concept);
+        assert_eq!(updated.tags, ["streaming"]);
+        assert_eq!(
+            vault.read(&note.path).unwrap().body,
+            "Partitions and offsets."
+        );
     }
 
     #[test]

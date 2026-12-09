@@ -35,6 +35,7 @@ fn specta_builder() -> Builder<tauri::Wry> {
             commands::link_resolve,
             commands::settings_get,
             commands::vault_open,
+            commands::note_set_meta,
         ])
         .events(collect_events![watcher::VaultChanged])
 }

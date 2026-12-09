@@ -1,12 +1,11 @@
 import { CheckmarkCircle01Icon, Clock01Icon } from "@hugeicons/core-free-icons";
 import { Link } from "@tanstack/react-router";
 import { useUiPref } from "@/core/ui/prefs";
-import { KIND_LABEL } from "@/core/vault/format";
 import { useNote, useSaveNote } from "@/core/vault/queries";
-import { useSubjectTone } from "@/core/vault/subjects";
-import { Icon, PencilLine, Pill } from "@/design";
+import { Icon, PencilLine } from "@/design";
 import { Backlinks } from "./backlinks";
 import { Editor } from "./editor/editor";
+import { NoteMeta } from "./note-meta";
 import { NoteTitle } from "./note-title";
 import type { SaveStatus } from "./use-autosave";
 import { useAutosave } from "./use-autosave";
@@ -14,7 +13,6 @@ import { useAutosave } from "./use-autosave";
 export function NoteView({ path }: { path: string }) {
   const note = useNote(path);
   const save = useSaveNote(path);
-  const subjectTone = useSubjectTone();
   const zen = useUiPref("zen");
   const autosave = useAutosave((markdown: string) =>
     save.mutateAsync(markdown)
@@ -57,16 +55,7 @@ export function NoteView({ path }: { path: string }) {
 
       <div className="min-h-0 flex-1 overflow-y-auto">
         <article className="mx-auto min-h-full max-w-[800px] py-9 pr-12 pl-24">
-          <div className="flex gap-2">
-            <Pill tone={subjectTone(summary.folder)}>
-              {KIND_LABEL[summary.kind]}
-            </Pill>
-            {summary.tags.map((tag) => (
-              <Pill key={tag} tone="mint">
-                {tag}
-              </Pill>
-            ))}
-          </div>
+          <NoteMeta summary={summary} />
           <div className="mt-3.5">
             <NoteTitle path={summary.path} title={summary.title} />
           </div>

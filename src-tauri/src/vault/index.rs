@@ -134,7 +134,7 @@ impl Index {
                 note.path,
                 note.id,
                 note.title,
-                kind_to_str(note.kind),
+                note.kind.as_str(),
                 note.folder,
                 note.source,
                 tags,
@@ -314,30 +314,12 @@ fn row_to_summary(row: &rusqlite::Row<'_>) -> rusqlite::Result<NoteSummary> {
         path: row.get(0)?,
         id: row.get(1)?,
         title: row.get(2)?,
-        kind: kind_from_str(&kind),
+        kind: NoteKind::from_name(&kind),
         folder: row.get(4)?,
         source: row.get(5)?,
         tags: serde_json::from_str(&tags).unwrap_or_default(),
         updated_at: row.get(7)?,
     })
-}
-
-fn kind_to_str(kind: NoteKind) -> &'static str {
-    match kind {
-        NoteKind::Note => "note",
-        NoteKind::Concept => "concept",
-        NoteKind::CaseStudy => "case-study",
-        NoteKind::Clip => "clip",
-    }
-}
-
-fn kind_from_str(kind: &str) -> NoteKind {
-    match kind {
-        "concept" => NoteKind::Concept,
-        "case-study" => NoteKind::CaseStudy,
-        "clip" => NoteKind::Clip,
-        _ => NoteKind::Note,
-    }
 }
 
 /// Turns free text into a safe FTS5 query: every word becomes a quoted prefix

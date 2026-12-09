@@ -53,6 +53,12 @@ export interface VaultApi {
   resolveLink: (target: string) => Promise<NoteSummary | null>;
   save: (path: string, body: string) => Promise<NoteSummary>;
   search: (query: string, limit: number) => Promise<SearchHit[]>;
+  /** Sets a note's kind and tags; tags come back cleaned (no `#`, no duplicates). */
+  setMeta: (
+    path: string,
+    kind: NoteKind,
+    tags: string[]
+  ) => Promise<NoteSummary>;
   settings: () => Promise<Settings>;
   /** Moves a note or folder to the vault's trash. */
   trash: (path: string) => Promise<void>;
