@@ -4,7 +4,8 @@ import { KIND_LABEL } from "@/core/vault/format";
 import { useNote, useSaveNote } from "@/core/vault/queries";
 import { useSubjectTone } from "@/core/vault/subjects";
 import { Icon, PencilLine, Pill } from "@/design";
-import { Editor } from "./editor";
+import { Editor } from "./editor/editor";
+import { NoteTitle } from "./note-title";
 import type { SaveStatus } from "./use-autosave";
 import { useAutosave } from "./use-autosave";
 
@@ -61,9 +62,9 @@ export function NoteView({ path }: { path: string }) {
               </Pill>
             ))}
           </div>
-          <h1 className="font-display mt-3.5 text-[40px] leading-[48px] font-semibold tracking-[-0.03em]">
-            {summary.title}
-          </h1>
+          <div className="mt-3.5">
+            <NoteTitle path={summary.path} title={summary.title} />
+          </div>
           <div className="mt-0.5 mb-6">
             <PencilLine width={200} />
           </div>

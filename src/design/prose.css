@@ -104,10 +104,85 @@
   border: 0;
   border-top: 1.5px dashed var(--line-strong);
 }
-.atlas-prose p.is-editor-empty:first-child::before {
+
+/* Placeholder on the empty block under the caret (and on empty headings). */
+.atlas-prose .is-empty::before {
   float: left;
   height: 0;
   color: var(--text-faint);
   pointer-events: none;
   content: attr(data-placeholder);
+}
+
+/* ==Highlighted== text: a marker stroke across the lower half of the line. */
+.atlas-prose mark {
+  padding: 0 2px;
+  color: inherit;
+  background: linear-gradient(
+    transparent 40%,
+    var(--marker) 40%,
+    var(--marker) 92%,
+    transparent 92%
+  );
+  border-radius: 3px;
+}
+
+/* The block being dragged or picked from its handle. */
+.atlas-prose .ProseMirror-selectednode {
+  outline: 2px solid var(--soft-aqua);
+  outline-offset: 2px;
+  border-radius: 6px;
+}
+/* biome-ignore lint/suspicious/useBaseline: the only target is Tauri's WebKit, which supports it */
+.atlas-prose ::selection {
+  background: var(--soft-aqua);
+}
+
+/* Code highlighting (highlight.js classes from lowlight), in the PawsDev palette. */
+.atlas-prose pre .hljs-comment,
+.atlas-prose pre .hljs-quote {
+  font-style: italic;
+  color: var(--text-faint);
+}
+.atlas-prose pre .hljs-keyword,
+.atlas-prose pre .hljs-selector-tag,
+.atlas-prose pre .hljs-built_in {
+  color: var(--coral);
+}
+.atlas-prose pre .hljs-string,
+.atlas-prose pre .hljs-attr,
+.atlas-prose pre .hljs-template-tag {
+  color: var(--mint);
+}
+.atlas-prose pre .hljs-number,
+.atlas-prose pre .hljs-literal,
+.atlas-prose pre .hljs-type {
+  color: var(--butter);
+}
+.atlas-prose pre .hljs-title,
+.atlas-prose pre .hljs-function,
+.atlas-prose pre .hljs-name,
+.atlas-prose pre .hljs-property {
+  color: var(--aqua);
+}
+.atlas-prose pre .hljs-variable,
+.atlas-prose pre .hljs-params {
+  color: var(--text);
+}
+[data-theme="light"] .atlas-prose pre .hljs-keyword,
+[data-theme="light"] .atlas-prose pre .hljs-selector-tag,
+[data-theme="light"] .atlas-prose pre .hljs-built_in {
+  color: #c2453b;
+}
+[data-theme="light"] .atlas-prose pre .hljs-string,
+[data-theme="light"] .atlas-prose pre .hljs-attr {
+  color: #2f7d55;
+}
+[data-theme="light"] .atlas-prose pre .hljs-number,
+[data-theme="light"] .atlas-prose pre .hljs-literal {
+  color: #9a6b00;
+}
+[data-theme="light"] .atlas-prose pre .hljs-title,
+[data-theme="light"] .atlas-prose pre .hljs-function {
+  color: #2b6f8a;
 }

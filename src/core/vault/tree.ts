@@ -26,8 +26,7 @@ export function visibleRows(
   return rows;
 }
 
-export const parentOf = (path: string) =>
-  path.split("/").slice(0, -1).join("/");
+const parentOf = (path: string) => path.split("/").slice(0, -1).join("/");
 
 /** True if `path` is `ancestor` itself or lives anywhere inside it. */
 export const isWithin = (path: string, ancestor: string) =>
