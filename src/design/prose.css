@@ -219,3 +219,39 @@
 [data-theme="light"] .atlas-prose .wiki-link:not(.wiki-link-missing) {
   color: #2b6f8a;
 }
+
+/* Tables: quiet grid, header row on a raised surface. */
+.atlas-prose .tableWrapper {
+  margin: 1rem 0;
+  overflow-x: auto;
+}
+.atlas-prose table {
+  width: 100%;
+  font-size: 14.5px;
+  table-layout: fixed;
+  border-collapse: collapse;
+}
+.atlas-prose th,
+.atlas-prose td {
+  position: relative;
+  min-width: 80px;
+  padding: 6px 10px;
+  vertical-align: top;
+  border: 1px solid var(--line-strong);
+}
+.atlas-prose th {
+  font-weight: 600;
+  text-align: left;
+  background: var(--raised);
+}
+.atlas-prose th p,
+.atlas-prose td p {
+  margin: 0;
+}
+.atlas-prose .selectedCell::after {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  content: "";
+  background: var(--soft-aqua);
+}
