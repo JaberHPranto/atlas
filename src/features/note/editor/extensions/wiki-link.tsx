@@ -76,13 +76,29 @@ type LinkChoice =
 const targetFor = (note: NoteSummary) =>
   note.path.split("/").at(-1)?.replace(MD_EXT, "") ?? note.title;
 
+/** Titles that start with the query first, then titles containing it, then body matches. */
+function titleRank(title: string, query: string) {
+  const t = title.toLowerCase();
+  if (t.startsWith(query)) {
+    return 0;
+  }
+  return t.includes(query) ? 1 : 2;
+}
+
 async function suggest(query: string): Promise<LinkChoice[]> {
   const text = query.trim();
-  const notes = text
+  const lower = text.toLowerCase();
+  const found = text
     ? (await vault.search(text, 8)).map((hit) => hit.note)
     : await vault.recent(8);
+  // Array.sort is stable, so search order breaks ties.
+  const notes = text
+    ? [...found].sort(
+        (a, b) => titleRank(a.title, lower) - titleRank(b.title, lower)
+      )
+    : found;
   const items: LinkChoice[] = notes.map((note) => ({ kind: "note", note }));
-  const exact = notes.some((n) => n.title.toLowerCase() === text.toLowerCase());
+  const exact = notes.some((n) => n.title.toLowerCase() === lower);
   if (text && !exact) {
     items.push({ kind: "create", title: text });
   }
