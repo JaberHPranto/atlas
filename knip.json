@@ -1,0 +1,14 @@
+{
+  "$schema": "https://unpkg.com/knip@6/schema.json",
+  "entry": [
+    "src/main.tsx",
+    "src/design/index.ts",
+    "src/core/platform/index.ts"
+  ],
+  "project": ["src/**/*.{ts,tsx}"],
+  "ignoreDependencies": [
+    "@fontsource/caveat",
+    "@fontsource-variable/*",
+    "tailwindcss"
+  ]
+}

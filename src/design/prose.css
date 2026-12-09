@@ -1,0 +1,113 @@
+/*
+ * Note body typography inside the TipTap editor. The rules live on the editor
+ * itself and every block keeps a 32px rhythm, so text always sits on a line.
+ */
+.atlas-prose {
+  min-height: 320px;
+  font: 400 16.5px / 32px var(--font-body);
+  color: var(--text);
+  outline: none;
+  background-image: repeating-linear-gradient(
+    to bottom,
+    transparent 0,
+    transparent 31px,
+    var(--rule) 31px,
+    var(--rule) 32px
+  );
+}
+.atlas-prose > * {
+  margin: 0;
+}
+.atlas-prose h1 {
+  font: 600 30px / 64px var(--font-display);
+  letter-spacing: -0.03em;
+}
+.atlas-prose h2 {
+  margin-top: 32px;
+  font: 600 21px / 32px var(--font-display);
+  letter-spacing: -0.015em;
+}
+.atlas-prose h3 {
+  font: 600 17px / 32px var(--font-display);
+}
+.atlas-prose > :first-child {
+  margin-top: 0;
+}
+.atlas-prose ul,
+.atlas-prose ol {
+  padding-left: 22px;
+}
+.atlas-prose ul[data-type="taskList"] {
+  padding-left: 0;
+  list-style: none;
+}
+.atlas-prose ul[data-type="taskList"] li {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+}
+.atlas-prose ul[data-type="taskList"] li > label {
+  margin-top: 7px;
+}
+.atlas-prose ul[data-type="taskList"] input[type="checkbox"] {
+  display: grid;
+  place-content: center;
+  width: 17px;
+  height: 17px;
+  margin: 0;
+  appearance: none;
+  cursor: pointer;
+  border: 1.5px solid var(--text-faint);
+  border-radius: 5px;
+}
+.atlas-prose ul[data-type="taskList"] input[type="checkbox"]:checked {
+  background: var(--mint);
+  border-color: var(--mint);
+}
+.atlas-prose ul[data-type="taskList"] input[type="checkbox"]:checked::after {
+  width: 9px;
+  height: 5px;
+  content: "";
+  border: 2px solid var(--ink);
+  border-top: 0;
+  border-right: 0;
+  transform: rotate(-45deg) translate(1px, -1px);
+}
+.atlas-prose a {
+  color: var(--aqua);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.atlas-prose code {
+  padding: 2px 6px;
+  font: 500 0.88em var(--font-mono);
+  background: var(--raised);
+  border-radius: 6px;
+}
+.atlas-prose pre {
+  padding: 16px;
+  font: 400 13px / 24px var(--font-mono);
+  background: var(--raised);
+  border-radius: 12px;
+}
+.atlas-prose pre code {
+  padding: 0;
+  background: none;
+}
+.atlas-prose blockquote {
+  padding-left: 16px;
+  color: var(--text-muted);
+  border-left: 3px solid var(--line-strong);
+}
+.atlas-prose hr {
+  margin: 15px 0 16px;
+  border: 0;
+  border-top: 1.5px dashed var(--line-strong);
+}
+.atlas-prose p.is-editor-empty:first-child::before {
+  float: left;
+  height: 0;
+  color: var(--text-faint);
+  pointer-events: none;
+  content: attr(data-placeholder);
+}

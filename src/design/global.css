@@ -1,0 +1,97 @@
+@import "tailwindcss";
+@import "./tokens.css";
+@import "@fontsource-variable/outfit";
+@import "@fontsource-variable/plus-jakarta-sans";
+@import "@fontsource-variable/jetbrains-mono";
+@import "@fontsource/caveat/700.css";
+@import "./prose.css";
+
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
+
+/* Expose the tokens to Tailwind: bg-panel, text-muted, border-line, … */
+@theme inline {
+  --color-mint: var(--mint);
+  --color-butter: var(--butter);
+  --color-aqua: var(--aqua);
+  --color-coral: var(--coral);
+  --color-ink: var(--ink);
+  --color-cream: var(--cream);
+  --color-sticky: var(--sticky);
+  --color-window: var(--window);
+  --color-panel: var(--panel);
+  --color-raised: var(--raised);
+  --color-hover: var(--hover);
+  --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
+  --color-text: var(--text);
+  --color-muted: var(--text-muted);
+  --color-faint: var(--text-faint);
+  --color-glass: var(--glass);
+  --font-display: var(--font-display);
+  --font-body: var(--font-body);
+  --font-mono: var(--font-mono);
+  --font-hand: var(--font-hand);
+  --shadow-pop: var(--shadow-pop);
+  --ease-atlas: var(--ease);
+}
+
+@layer base {
+  html,
+  body,
+  #root {
+    height: 100%;
+    margin: 0;
+  }
+  body {
+    overflow: hidden;
+    font-family: var(--font-body);
+    font-size: 14px;
+    -webkit-font-smoothing: antialiased;
+    line-height: 1.5;
+    color: var(--text);
+    background: var(--window);
+  }
+  :focus-visible {
+    outline: 2px solid var(--aqua);
+    outline-offset: 2px;
+  }
+  /* biome-ignore lint/suspicious/useBaseline: the only target is Tauri's WebKit, which supports it */
+  ::selection {
+    background: var(--soft-aqua);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      transition-duration: 0ms !important;
+      animation-duration: 0ms !important;
+    }
+  }
+}
+
+@layer components {
+  /* Ruled notebook paper: a rule every 32px, matching the note body's line height. */
+  .paper-ruled {
+    background-image: repeating-linear-gradient(
+      to bottom,
+      transparent 0,
+      transparent 31px,
+      var(--rule) 31px,
+      var(--rule) 32px
+    );
+    background-position: 0 20px;
+  }
+  .paper-margin {
+    position: relative;
+  }
+  .paper-margin::before {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 64px;
+    width: 1.5px;
+    pointer-events: none;
+    content: "";
+    background: var(--margin-line);
+  }
+}

@@ -1,0 +1,22 @@
+{
+  "$schema": "./node_modules/@biomejs/biome/configuration_schema.json",
+  "extends": [
+    "ultracite/biome/core",
+    "ultracite/biome/react",
+    "ultracite/biome/vitest"
+  ],
+  "files": {
+    "includes": [
+      "!!src-tauri/target",
+      "!!src-tauri/gen",
+      "!!src/core/platform/bindings.ts"
+    ]
+  },
+  "linter": {
+    "rules": {
+      // Event handlers are cheap here and nothing is memoised; wrapping every
+      // handler in useCallback would add noise without a measurable win.
+      "performance": { "noJsxPropsBind": "off" }
+    }
+  }
+}
