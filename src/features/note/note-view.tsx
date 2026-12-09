@@ -4,6 +4,7 @@ import { KIND_LABEL } from "@/core/vault/format";
 import { useNote, useSaveNote } from "@/core/vault/queries";
 import { useSubjectTone } from "@/core/vault/subjects";
 import { Icon, PencilLine, Pill } from "@/design";
+import { Backlinks } from "./backlinks";
 import { Editor } from "./editor/editor";
 import { NoteTitle } from "./note-title";
 import type { SaveStatus } from "./use-autosave";
@@ -68,7 +69,8 @@ export function NoteView({ path }: { path: string }) {
           <div className="mt-0.5 mb-6">
             <PencilLine width={200} />
           </div>
-          <Editor initialMarkdown={body} onChange={autosave.queue} />
+          <Editor markdown={body} onChange={autosave.queue} />
+          <Backlinks path={summary.path} />
         </article>
       </div>
     </div>

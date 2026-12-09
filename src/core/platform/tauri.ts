@@ -18,6 +18,8 @@ export const tauriVault: VaultApi = {
     unwrap(await commands.entryRename(path, newName)),
   move: async (path, toFolder) =>
     unwrap(await commands.entryMove(path, toFolder)),
+  backlinks: async (path) => unwrap(await commands.noteBacklinks(path)),
+  resolveLink: async (target) => unwrap(await commands.linkResolve(target)),
   trash: async (path) => {
     unwrap(await commands.entryTrash(path));
   },

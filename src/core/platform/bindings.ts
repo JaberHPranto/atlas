@@ -105,6 +105,28 @@ async entryTrash(path: string) : Promise<Result<null, AppError>> {
     if(e instanceof Error) throw e;
     else return { status: "error", error: e  as any };
 }
+},
+/**
+ * Notes that link to the note at `path`.
+ */
+async noteBacklinks(path: string) : Promise<Result<Backlink[], AppError>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("note_backlinks", { path }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * The note a `[[link]]` points to, or `None` if no note matches yet.
+ */
+async linkResolve(target: string) : Promise<Result<NoteSummary | null, AppError>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("link_resolve", { target }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
 }
 }
 
@@ -119,6 +141,10 @@ async entryTrash(path: string) : Promise<Result<null, AppError>> {
 /** user-defined types **/
 
 export type AppError = { kind: "notFound"; message: string } | { kind: "invalidPath"; message: string } | { kind: "alreadyExists"; message: string } | { kind: "invalidNote"; message: string } | { kind: "io"; message: string } | { kind: "index"; message: string } | { kind: "vaultClosed" }
+/**
+ * A note that links to another, with the line the link sits on.
+ */
+export type Backlink = { note: NoteSummary; context: string }
 export type Frontmatter = { 
 /**
  * Stable ULID; survives renames and moves.

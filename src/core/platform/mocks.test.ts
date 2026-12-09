@@ -65,3 +65,17 @@ describe("mock vault file operations", () => {
     expect(recent.some((n) => n.path.startsWith("System Design/"))).toBe(false);
   });
 });
+
+describe("mock links", () => {
+  it("finds backlinks and rewrites links on rename", async () => {
+    const vault = createMockVault();
+    const back = await vault.backlinks("System Design/Rate limiter.md");
+    expect(back.map((b) => b.note.title)).toEqual(["URL shortener"]);
+    expect((await vault.resolveLink("rate LIMITER"))?.path).toBe(
+      "System Design/Rate limiter.md"
+    );
+    await vault.rename("System Design/Rate limiter.md", "Token bucket");
+    const shortener = await vault.read("System Design/URL shortener.md");
+    expect(shortener.body).toContain("[[Token bucket]]");
+  });
+});

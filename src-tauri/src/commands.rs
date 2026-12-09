@@ -6,7 +6,7 @@ use std::sync::Mutex;
 use tauri::State;
 
 use crate::error::{AppError, Result};
-use crate::vault::index::{NoteSummary, SearchHit};
+use crate::vault::index::{Backlink, NoteSummary, SearchHit};
 use crate::vault::note::NoteKind;
 use crate::vault::{Note, TreeNode, Vault, VaultInfo};
 
@@ -116,4 +116,21 @@ pub fn entry_move(state: State<'_, AppState>, path: String, to_folder: String) -
 #[specta::specta]
 pub fn entry_trash(state: State<'_, AppState>, path: String) -> Result<()> {
     with_vault(&state, |v| v.trash(&path))
+}
+
+/// Notes that link to the note at `path`.
+#[tauri::command]
+#[specta::specta]
+pub fn note_backlinks(state: State<'_, AppState>, path: String) -> Result<Vec<Backlink>> {
+    with_vault(&state, |v| v.backlinks(&path))
+}
+
+/// The note a `[[link]]` points to, or `None` if no note matches yet.
+#[tauri::command]
+#[specta::specta]
+pub fn link_resolve(state: State<'_, AppState>, target: String) -> Result<Option<NoteSummary>> {
+    if target.len() > 500 {
+        return Err(AppError::InvalidNote("link target too long".into()));
+    }
+    with_vault(&state, |v| v.resolve_link(&target))
 }

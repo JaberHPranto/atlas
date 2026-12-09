@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import type { NoteKind } from "@/core/platform";
+import type { Note, NoteKind } from "@/core/platform";
 import { vault } from "@/core/platform";
+import { linkKey } from "./links";
 
 /** Query keys live in one place so invalidation stays consistent. */
 const vaultKeys = {
@@ -10,6 +11,9 @@ const vaultKeys = {
   recent: (limit: number) => [...vaultKeys.all, "recent", limit] as const,
   note: (path: string) => [...vaultKeys.all, "note", path] as const,
   search: (query: string) => [...vaultKeys.all, "search", query] as const,
+  link: (target: string) =>
+    [...vaultKeys.all, "link", linkKey(target)] as const,
+  backlinks: (path: string) => [...vaultKeys.all, "backlinks", path] as const,
 };
 
 export const useVaultInfo = () =>
@@ -41,15 +45,34 @@ export const useSearch = (query: string) =>
     placeholderData: (previous) => previous,
   });
 
+/** The note a `[[link]]` points to; `null` while no note matches. */
+export const useResolveLink = (target: string) =>
+  useQuery({
+    queryKey: vaultKeys.link(target),
+    queryFn: () => vault.resolveLink(target),
+    staleTime: 30_000,
+  });
+
+export const useBacklinks = (path: string) =>
+  useQuery({
+    queryKey: vaultKeys.backlinks(path),
+    queryFn: () => vault.backlinks(path),
+  });
+
 export function useSaveNote(path: string) {
   const client = useQueryClient();
   return useMutation({
     mutationFn: (body: string) => vault.save(path, body),
-    onSuccess: () => {
+    onSuccess: (summary, body) => {
+      // Keep the cached note in step, so reopening it shows what was typed.
+      client.setQueryData<Note>(vaultKeys.note(path), (old) =>
+        old ? { ...old, summary, body } : old
+      );
       // Titles and order may change; the open note itself stays as the editor has it.
       client.invalidateQueries({ queryKey: vaultKeys.tree() });
       client.invalidateQueries({ queryKey: [...vaultKeys.all, "recent"] });
       client.invalidateQueries({ queryKey: [...vaultKeys.all, "search"] });
+      client.invalidateQueries({ queryKey: [...vaultKeys.all, "backlinks"] });
     },
   });
 }
@@ -76,6 +99,13 @@ function useVaultMutation<A, R>(fn: (args: A) => Promise<R>) {
       client.invalidateQueries({
         queryKey: vaultKeys.all,
         predicate: (query) => query.queryKey[1] !== "note",
+      });
+      // Renames can rewrite links inside other notes: mark them stale so they
+      // reload next time they open, without refetching the open one now.
+      client.invalidateQueries({
+        queryKey: vaultKeys.all,
+        predicate: (query) => query.queryKey[1] === "note",
+        refetchType: "none",
       });
     },
   });

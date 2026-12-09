@@ -6,11 +6,13 @@ import { Markdown } from "@tiptap/markdown";
 import { EditorContent, useEditor } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
 import { common, createLowlight } from "lowlight";
+import { useEffect, useRef } from "react";
 import { BlockHandle } from "./block-handle";
 import { BubbleToolbar } from "./bubble-toolbar";
 import { BlockShortcuts } from "./extensions/block-shortcuts";
 import { EmojiPicker } from "./extensions/emoji-picker";
 import { SlashCommand } from "./extensions/slash-command";
+import { WikiLink } from "./extensions/wiki-link";
 
 const lowlight = createLowlight(common);
 
@@ -22,12 +24,16 @@ const placeholder = ({
   if (node.type.name === "heading") {
     return `Heading ${node.attrs.level}`;
   }
-  return "Type / for blocks, : for emoji";
+  return "Type / for blocks, [[ to link a note, : for emoji";
 };
 
 interface EditorProps {
-  /** Markdown body to start from. Later changes to this prop are ignored. */
-  initialMarkdown: string;
+  /**
+   * The note's Markdown. When it changes to something this editor didn't
+   * write (a rename rewrote a link, or the file changed on disk), the editor
+   * loads it; echoes of its own saves are ignored.
+   */
+  markdown: string;
   onChange: (markdown: string) => void;
 }
 
@@ -36,7 +42,10 @@ interface EditorProps {
  * Slash menu, block handle (add / drag / turn into), selection toolbar, code
  * highlighting, highlights and emoji. Markdown stays plain and portable.
  */
-export function Editor({ initialMarkdown, onChange }: EditorProps) {
+export function Editor({ markdown, onChange }: EditorProps) {
+  // Recent bodies this editor produced, so a save coming back isn't mistaken
+  // for an outside change while the user keeps typing.
+  const written = useRef<string[]>([markdown]);
   const editor = useEditor({
     extensions: [
       StarterKit.configure({
@@ -53,8 +62,9 @@ export function Editor({ initialMarkdown, onChange }: EditorProps) {
       SlashCommand,
       EmojiPicker,
       BlockShortcuts,
+      WikiLink,
     ],
-    content: initialMarkdown,
+    content: markdown,
     contentType: "markdown",
     editorProps: {
       attributes: {
@@ -63,8 +73,23 @@ export function Editor({ initialMarkdown, onChange }: EditorProps) {
         spellcheck: "true",
       },
     },
-    onUpdate: ({ editor: current }) => onChange(current.getMarkdown()),
+    onUpdate: ({ editor: current }) => {
+      const next = current.getMarkdown();
+      written.current = [next, ...written.current].slice(0, 20);
+      onChange(next);
+    },
   });
+
+  useEffect(() => {
+    if (!editor || written.current.includes(markdown)) {
+      return;
+    }
+    written.current = [markdown];
+    editor.commands.setContent(markdown, {
+      contentType: "markdown",
+      emitUpdate: false,
+    });
+  }, [editor, markdown]);
 
   if (!editor) {
     return null;

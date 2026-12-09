@@ -28,6 +28,8 @@ fn specta_builder() -> Builder<tauri::Wry> {
         commands::entry_rename,
         commands::entry_move,
         commands::entry_trash,
+        commands::note_backlinks,
+        commands::link_resolve,
     ])
 }
 

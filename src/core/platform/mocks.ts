@@ -1,3 +1,9 @@
+import {
+  extractLinks,
+  linkKey,
+  noteKeys,
+  rewriteLinks,
+} from "@/core/vault/links";
 import { VaultError } from "./errors";
 import type {
   Frontmatter,
@@ -24,13 +30,13 @@ const SEED: [string, string, NoteKind, string][] = [
     "System Design",
     "URL shortener",
     "case-study",
-    "## Requirements\n\n- [x] Create short links and redirect fast\n- [x] About 100 reads for every write\n- [ ] Decide when links expire\n\n## Key generation\n\nTurn an auto-increment ID into base62. Seven characters cover about 3.5 trillion URLs, so we **never run out of keys**.\n",
+    "Builds on [[Consistent hashing]] for sharding and a [[Rate limiter]] at the edge.\n\n## Requirements\n\n- [x] Create short links and redirect fast\n- [x] About 100 reads for every write\n- [ ] Decide when links expire\n\n## Key generation\n\nTurn an auto-increment ID into base62. Seven characters cover about 3.5 trillion URLs, so we **never run out of keys**.\n",
   ],
   [
     "System Design",
     "Rate limiter",
     "case-study",
-    "Token bucket vs sliding window.\n",
+    "Token bucket vs sliding window. Used by the [[URL shortener]].\n",
   ],
   [
     "AI Design",
@@ -192,6 +198,61 @@ export function createMockVault(): VaultApi {
     return put(folder, name, kind, "", nowSecs());
   };
 
+  /** Notes whose links point at `path` by any of its keys. */
+  const linkersOf = (path: string) => {
+    const keys = new Set(noteKeys(path, getNote(path).summary.title));
+    return [...notes.values()].flatMap((n) => {
+      if (n.summary.path === path) {
+        return [];
+      }
+      const hit = extractLinks(n.body).find((l) => keys.has(linkKey(l.target)));
+      return hit ? [{ note: n.summary, context: hit.line }] : [];
+    });
+  };
+
+  const resolveLink = (target: string) => {
+    const key = linkKey(target);
+    const all = [...notes.values()].map((n) => n.summary);
+    const by = (i: number) =>
+      all.find((s) => noteKeys(s.path, s.title)[i] === key);
+    return key ? (by(1) ?? by(0) ?? by(2) ?? null) : null;
+  };
+
+  /** Rewrites links after notes moved: `moved` pairs old path and title with the new path. */
+  const relink = (moved: { from: string; title: string; to: string }[]) => {
+    const renames = new Map<string, string>();
+    for (const { from, title, to } of moved) {
+      const [oldStem, oldPath, oldTitle] = noteKeys(from, title);
+      const note = getNote(to);
+      const [newStem, newPath, newTitle] = noteKeys(to, note.summary.title);
+      const stemTarget = baseName(to).replace(MD_EXT, "");
+      if (oldPath !== newPath) {
+        renames.set(oldPath, to.replace(MD_EXT, ""));
+      }
+      if (oldStem !== newStem) {
+        renames.set(oldStem, stemTarget);
+      }
+      if (oldTitle !== newTitle) {
+        renames.set(oldTitle, stemTarget);
+      }
+    }
+    if (renames.size === 0) {
+      return;
+    }
+    for (const n of notes.values()) {
+      n.body = rewriteLinks(n.body, renames);
+    }
+  };
+
+  const movedFrom = (from: string, to: string) =>
+    [...notes.values()]
+      .filter((n) => isWithin(n.summary.path, from))
+      .map((n) => ({
+        from: n.summary.path,
+        title: n.summary.title,
+        to: to + n.summary.path.slice(from.length),
+      }));
+
   const rename = (path: string, newName: string) => {
     const display = newName.trim().replace(MD_EXT, "").trim();
     const stem = checkedName(display);
@@ -203,12 +264,14 @@ export function createMockVault(): VaultApi {
     if (target !== path && exists(target)) {
       fail("alreadyExists", target);
     }
+    const moved = movedFrom(path, target);
     relocate(path, target);
     if (isNote) {
       const note = getNote(target);
       note.front = { ...note.front, title: display };
       note.summary = { ...note.summary, title: display };
     }
+    relink(moved);
     return target;
   };
 
@@ -229,7 +292,9 @@ export function createMockVault(): VaultApi {
     if (exists(target)) {
       fail("alreadyExists", target);
     }
+    const moved = movedFrom(path, target);
     relocate(path, target);
+    relink(moved);
     return target;
   };
 
@@ -305,5 +370,7 @@ export function createMockVault(): VaultApi {
     rename: (path, newName) => later(() => rename(path, newName)),
     move: (path, toFolder) => later(() => move(path, toFolder)),
     trash: (path) => later(() => trash(path)),
+    backlinks: (path) => later(() => linkersOf(path)),
+    resolveLink: (target) => later(() => resolveLink(target)),
   };
 }
