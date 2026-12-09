@@ -8,6 +8,7 @@ import {
 } from "@hugeicons/core-free-icons";
 import type { IconSvgElement } from "@hugeicons/react";
 import { Link, useNavigate } from "@tanstack/react-router";
+import { requestPalette } from "@/core/ui/requests";
 import { greeting, KIND_LABEL, shortAgo } from "@/core/vault/format";
 import { useCreateNote, useRecentNotes } from "@/core/vault/queries";
 import { useSubjectTone } from "@/core/vault/subjects";
@@ -48,15 +49,15 @@ export function HomeView() {
       </div>
       <div className="text-faint mt-2 text-sm">{today}</div>
 
-      <Link
-        className="border-line-strong bg-window text-faint hover:border-aqua/50 mt-6 flex h-[54px] max-w-[640px] items-center gap-3 rounded-full border pr-3 pl-4.5 text-[14.5px]"
-        search={{ q: "" }}
-        to="/search"
+      <button
+        className="border-line-strong bg-window text-faint hover:border-aqua/50 mt-6 flex h-[54px] w-full max-w-[640px] items-center gap-3 rounded-full border pr-3 pl-4.5 text-[14.5px]"
+        onClick={requestPalette}
+        type="button"
       >
         <Icon icon={Search01Icon} size={17} />
-        <span className="flex-1">Search your notes…</span>
+        <span className="flex-1 text-left">Search your notes…</span>
         <Kbd>Ctrl K</Kbd>
-      </Link>
+      </button>
 
       <div className="mt-7 grid grid-cols-4 gap-3.5">
         <QuickAction

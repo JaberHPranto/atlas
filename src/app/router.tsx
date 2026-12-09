@@ -5,7 +5,7 @@ import {
 } from "@tanstack/react-router";
 import { HomeView } from "@/features/home/home-view";
 import { NoteView } from "@/features/note/note-view";
-import { SearchView } from "@/features/search/search-view";
+import { SettingsView } from "@/features/settings/settings-view";
 import { AppShell } from "@/features/shell/app-shell";
 
 const rootRoute = createRootRoute({ component: AppShell });
@@ -26,19 +26,13 @@ const noteRoute = createRoute({
   },
 });
 
-const searchRoute = createRoute({
+const settingsRoute = createRoute({
   getParentRoute: () => rootRoute,
-  path: "/search",
-  validateSearch: (search: Record<string, unknown>) => ({
-    q: typeof search.q === "string" ? search.q : "",
-  }),
-  component: function SearchRoute() {
-    const { q } = searchRoute.useSearch();
-    return <SearchView query={q} />;
-  },
+  path: "/settings",
+  component: SettingsView,
 });
 
-const routeTree = rootRoute.addChildren([homeRoute, noteRoute, searchRoute]);
+const routeTree = rootRoute.addChildren([homeRoute, noteRoute, settingsRoute]);
 
 export const router = createRouter({ routeTree, defaultPreload: false });
 

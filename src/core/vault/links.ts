@@ -36,7 +36,7 @@ export function noteKeys(
  * Calls `visit` for every link outside code. When `visit` returns a string, the
  * link is replaced by it; the rewritten text is returned.
  */
-export function mapLinks(
+function mapLinks(
   markdown: string,
   visit: (link: {
     target: string;

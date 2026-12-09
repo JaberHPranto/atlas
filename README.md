@@ -10,14 +10,19 @@ Burrow and Sippy Paws.
 
 ## Status
 
-Milestone **M0 · Foundations** is in progress. See [docs/ROADMAP.md](docs/ROADMAP.md).
+**M0 · Foundations** is done; **M1 · Notes** is nearly done. See [docs/ROADMAP.md](docs/ROADMAP.md).
 
 What works today:
 
-- A vault of Markdown notes in `~/Documents/Atlas` (override with `ATLAS_VAULT=/path`)
-- Library tree, home screen, recent notes
-- Note editor (TipTap) that reads and writes Markdown with frontmatter, with autosave
-- Full-text search (SQLite FTS5), `Ctrl K` from anywhere
+- A vault of plain Markdown notes in `~/Documents/Atlas`, or any folder you pick in
+  Settings (`ATLAS_VAULT=/path` overrides both). Edits from other apps show up live.
+- VS Code-style library: inline create (`Ctrl N`, `Ctrl Shift N`), `F2` rename, drag and
+  drop, `Delete` to a recoverable trash
+- Notion-style editor: `/` blocks, block handle (drag, turn into, duplicate), selection
+  toolbar, tables, to-dos, code highlighting, `==highlights==`, `:` emoji
+- `[[Wiki links]]` with autocomplete, a "Linked from" panel, and links that follow renames
+- `Ctrl K` command palette: full-text search (SQLite FTS5) and commands
+- Zen mode (`Ctrl .`), dark and light themes, settings (`Ctrl ,`)
 
 ## Develop
 

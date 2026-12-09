@@ -3,23 +3,26 @@
 Each milestone ends with something usable for real study sessions. Requirements (R1–R19)
 and decisions live in the SRS doc; this file tracks build order.
 
-## M0 · Foundations (in progress)
+## M0 · Foundations
 
 - [x] Tauri 2 + Vite + React + TypeScript, pnpm, Ultracite (Biome), Lefthook, commitlint, Knip, Vitest
 - [x] PawsDev tokens, Modern + paper components (index card, paperclip, pencil line, sticky note)
 - [x] Rust vault: Markdown + frontmatter, safe paths, atomic writes, SQLite FTS5 index
 - [x] Typed commands with tauri-specta; browser mock for UI work
 - [x] App shell, library tree, home, note editor (TipTap, Markdown in/out, autosave), search
+- [x] Windows build: `.ico` icon, LF line endings
 - [ ] First run on the desktop: verify the vault on a real machine, app icon in the launcher
 
 ## M1 · Notes, complete (R1–R5)
 
-- [ ] `[[links]]` with autocomplete, backlinks panel, rename updates links
-- [ ] File watcher (`notify`) so edits outside Atlas show up
-- [ ] Folders: create, rename, move; editable note title and kind
-- [ ] Slash menu, code blocks with Shiki, tables
-- [ ] Command palette (Ctrl K) replacing the search page
-- [ ] Zen mode, light theme toggle, settings (vault location)
+- [x] `[[links]]` with autocomplete, backlinks panel, rename updates links
+- [x] File watcher (`notify`) so edits outside Atlas show up
+- [x] Folders: create, rename, move, trash; VS Code-style keyboard and drag and drop
+- [x] Editable note title (renames the file)
+- [x] Slash menu, block handle, selection toolbar, tables, code blocks (lowlight)
+- [x] Command palette (Ctrl K) replacing the search page
+- [x] Zen mode, light theme toggle, settings (vault location)
+- [ ] Note kind picker and tags in the note header
 
 ## M2 · Study a video (R6, R8, R9)
 
