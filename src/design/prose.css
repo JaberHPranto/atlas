@@ -255,3 +255,30 @@
   content: "";
   background: var(--soft-aqua);
 }
+
+/* Timestamp chips: a mono time on a butter pill; click plays from there. */
+.atlas-prose .timestamp-chip {
+  display: inline-flex;
+  gap: 4px;
+  align-items: center;
+  padding: 0 7px;
+  font-family: var(--font-mono);
+  font-size: 0.82em;
+  line-height: 1.6;
+  vertical-align: 0.08em;
+  color: var(--butter);
+  cursor: pointer;
+  background: var(--soft-butter);
+  border: 1px solid transparent;
+  border-radius: 999px;
+}
+.atlas-prose .timestamp-chip:hover {
+  border-color: var(--butter);
+}
+.atlas-prose .timestamp-chip-selected {
+  outline: 2px solid var(--butter);
+  outline-offset: 1px;
+}
+[data-theme="light"] .atlas-prose .timestamp-chip {
+  color: #8a6100;
+}

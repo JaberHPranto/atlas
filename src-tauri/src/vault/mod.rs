@@ -262,6 +262,16 @@ impl Vault {
         self.index_file(&absolute)
     }
 
+    /// Creates a video note: kind `video`, `source` set to the watch URL.
+    pub fn create_video(&mut self, folder: &str, title: &str, source: &str) -> Result<NoteSummary> {
+        let note = self.create(folder, title, NoteKind::Video)?;
+        let absolute = paths::resolve_note(&self.root, &note.path)?;
+        let (mut front, body) = note::parse(&fs::read_to_string(&absolute)?)?;
+        front.source = Some(source.to_owned());
+        self.write(&absolute, &note::render(&front, &body)?)?;
+        self.index_file(&absolute)
+    }
+
     /// Creates a new note in `folder` (vault-relative, "" for the root).
     pub fn create(&mut self, folder: &str, title: &str, kind: NoteKind) -> Result<NoteSummary> {
         let dir = paths::resolve(&self.root, folder)?;

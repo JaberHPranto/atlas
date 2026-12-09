@@ -153,6 +153,28 @@ async noteSetMeta(path: string, kind: NoteKind, tags: string[]) : Promise<Result
     if(e instanceof Error) throw e;
     else return { status: "error", error: e  as any };
 }
+},
+/**
+ * Recognises a YouTube link and looks up the video's title and channel.
+ */
+async videoLookup(url: string) : Promise<Result<VideoInfo, AppError>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("video_lookup", { url }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * Creates a note for studying the video at `url` in `folder`.
+ */
+async videoNoteCreate(folder: string, url: string, title: string) : Promise<Result<NoteSummary, AppError>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("video_note_create", { folder, url, title }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
 }
 }
 
@@ -238,6 +260,18 @@ export type VaultChanged = {
  */
 paths: string[] }
 export type VaultInfo = { root: string; noteCount: number }
+/**
+ * What the "Study a video" dialog shows before the note is created.
+ */
+export type VideoInfo = { id: string; 
+/**
+ * Canonical `https://www.youtube.com/watch?v=…`.
+ */
+url: string; 
+/**
+ * `None` when the lookup failed (offline, private video).
+ */
+title: string | null; channel: string | null }
 
 /** tauri-specta globals **/
 

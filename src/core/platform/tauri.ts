@@ -48,6 +48,9 @@ export const tauriVault: VaultApi = {
     return typeof picked === "string" ? picked : null;
   },
   settings: () => commands.settingsGet(),
+  createVideoNote: async (folder, url, title) =>
+    unwrap(await commands.videoNoteCreate(folder, url, title)),
+  lookupVideo: async (url) => unwrap(await commands.videoLookup(url)),
   setMeta: async (path, kind, tags) =>
     unwrap(await commands.noteSetMeta(path, kind, tags)),
   trash: async (path) => {

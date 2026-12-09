@@ -5,6 +5,7 @@ import {
   Moon02Icon,
   Note01Icon,
   NoteAddIcon,
+  PlayIcon,
   Search01Icon,
   Settings01Icon,
   Sun03Icon,
@@ -20,7 +21,7 @@ import {
   toggleZen,
   useUiPref,
 } from "@/core/ui/prefs";
-import { requestNewEntry } from "@/core/ui/requests";
+import { requestNewEntry, requestStudyVideo } from "@/core/ui/requests";
 import { parseSnippet } from "@/core/vault/format";
 import { useRecentNotes, useSearch } from "@/core/vault/queries";
 import { cx, Icon, Kbd } from "@/design";
@@ -90,6 +91,13 @@ export function CommandPalette({ open, onClose }: CommandPaletteProps) {
         setZen(false);
         requestAnimationFrame(() => requestNewEntry("new-folder"));
       },
+    },
+    {
+      id: "study-video",
+      title: "Study a video",
+      icon: PlayIcon,
+      keywords: ["youtube", "watch", "lecture", "talk", "link"],
+      run: requestStudyVideo,
     },
     {
       id: "zen",

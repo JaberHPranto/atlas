@@ -21,6 +21,18 @@ describe("note Markdown round-trip", () => {
     expect(roundTrip(md)).toBe(md);
   });
 
+  it("keeps timestamp links as chips", () => {
+    const md =
+      "At [12:34](https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=754s) the cache appears.";
+    expect(roundTrip(md)).toBe(md);
+    const short = roundTrip("[1:02:03](https://youtu.be/dQw4w9WgXcQ?t=3723)");
+    expect(short).toBe(
+      "[1:02:03](https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=3723s)"
+    );
+    const plain = "[12:34](https://example.com/page)";
+    expect(roundTrip(plain)).toBe(plain);
+  });
+
   it("keeps tables", () => {
     const md =
       "| Approach | Cost |\n| --- | --- |\n| Token bucket | Low |\n| Sliding window | Medium |";

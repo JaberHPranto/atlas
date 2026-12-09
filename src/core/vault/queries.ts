@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
 import type { Note, NoteKind } from "@/core/platform";
 import { vault } from "@/core/platform";
+import { videoId } from "@/core/video/youtube";
 import { linkKey } from "./links";
 
 /** Query keys live in one place so invalidation stays consistent. */
@@ -195,5 +196,24 @@ export function useOpenVault() {
       client.removeQueries({ queryKey: vaultKeys.all });
       client.invalidateQueries();
     },
+  });
+}
+
+/** Looks up a YouTube link (title, channel) while the user types; null for non-links. */
+export const useVideoLookup = (url: string) =>
+  useQuery({
+    queryKey: ["video", videoId(url)],
+    queryFn: () => vault.lookupVideo(url),
+    enabled: videoId(url) !== null,
+    staleTime: Number.POSITIVE_INFINITY,
+    retry: false,
+  });
+
+export function useCreateVideoNote() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (input: { folder: string; url: string; title: string }) =>
+      vault.createVideoNote(input.folder, input.url, input.title),
+    onSuccess: () => client.invalidateQueries({ queryKey: vaultKeys.all }),
   });
 }

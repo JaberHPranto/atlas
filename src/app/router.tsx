@@ -5,10 +5,21 @@ import {
 } from "@tanstack/react-router";
 import { HomeView } from "@/features/home/home-view";
 import { NoteView } from "@/features/note/note-view";
+import { StudyVideoDialog } from "@/features/note/study-video-dialog";
 import { SettingsView } from "@/features/settings/settings-view";
 import { AppShell } from "@/features/shell/app-shell";
 
-const rootRoute = createRootRoute({ component: AppShell });
+/** The app layer composes features: the shell, plus dialogs any feature can open. */
+const rootRoute = createRootRoute({
+  component: function Root() {
+    return (
+      <>
+        <AppShell />
+        <StudyVideoDialog />
+      </>
+    );
+  },
+});
 
 const homeRoute = createRoute({
   getParentRoute: () => rootRoute,

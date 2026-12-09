@@ -6,6 +6,7 @@ mod error;
 mod settings;
 mod vault;
 mod watcher;
+mod youtube;
 
 use std::path::PathBuf;
 use std::sync::Mutex;
@@ -36,6 +37,8 @@ fn specta_builder() -> Builder<tauri::Wry> {
             commands::settings_get,
             commands::vault_open,
             commands::note_set_meta,
+            commands::video_lookup,
+            commands::video_note_create,
         ])
         .events(collect_events![watcher::VaultChanged])
 }

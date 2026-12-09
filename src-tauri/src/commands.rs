@@ -191,3 +191,34 @@ pub fn note_set_meta(
 ) -> Result<NoteSummary> {
     with_vault(&state, |v| v.set_meta(&path, kind, &tags))
 }
+
+/// Recognises a YouTube link and looks up the video's title and channel.
+#[tauri::command]
+#[specta::specta]
+pub async fn video_lookup(url: String) -> Result<crate::youtube::VideoInfo> {
+    if url.len() > 2_000 {
+        return Err(AppError::InvalidNote("link too long".into()));
+    }
+    crate::youtube::lookup(&url).await
+}
+
+/// Creates a note for studying the video at `url` in `folder`.
+#[tauri::command]
+#[specta::specta]
+pub fn video_note_create(
+    state: State<'_, AppState>,
+    folder: String,
+    url: String,
+    title: String,
+) -> Result<NoteSummary> {
+    let id = crate::youtube::video_id(&url)
+        .ok_or_else(|| AppError::InvalidNote("that isn't a YouTube link".into()))?;
+    let title = if title.trim().is_empty() {
+        format!("YouTube {id}")
+    } else {
+        title
+    };
+    with_vault(&state, |v| {
+        v.create_video(&folder, &title, &crate::youtube::watch_url(&id))
+    })
+}

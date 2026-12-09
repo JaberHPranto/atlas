@@ -8,6 +8,7 @@ import type {
   Settings,
   TreeNode,
   VaultInfo,
+  VideoInfo,
 } from "./bindings";
 
 export type {
@@ -21,6 +22,7 @@ export type {
   Settings,
   TreeNode,
   VaultInfo,
+  VideoInfo,
 } from "./bindings";
 
 /** Everything the UI can ask the vault. Implemented by Tauri and by the browser mock. */
@@ -33,7 +35,15 @@ export interface VaultApi {
     kind: NoteKind
   ) => Promise<NoteSummary>;
   createFolder: (parent: string, name: string) => Promise<string>;
+  /** Creates a video note in `folder` for the YouTube link `url`. */
+  createVideoNote: (
+    folder: string,
+    url: string,
+    title: string
+  ) => Promise<NoteSummary>;
   info: () => Promise<VaultInfo>;
+  /** Recognises a YouTube link and looks up its title (null title if offline). */
+  lookupVideo: (url: string) => Promise<VideoInfo>;
   /** Moves a note or folder into `toFolder` ("" is the root); resolves to its new path. */
   move: (path: string, toFolder: string) => Promise<string>;
   /**

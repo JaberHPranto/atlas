@@ -5,6 +5,7 @@
  */
 const NEW_ENTRY = "atlas:new-entry";
 const OPEN_PALETTE = "atlas:open-palette";
+const STUDY_VIDEO = "atlas:study-video";
 
 export type NewEntryKind = "new-note" | "new-folder";
 
@@ -28,4 +29,14 @@ export function requestPalette() {
 export function onPaletteRequest(handler: () => void) {
   window.addEventListener(OPEN_PALETTE, handler);
   return () => window.removeEventListener(OPEN_PALETTE, handler);
+}
+
+/** Opens the "Study a video" dialog. */
+export function requestStudyVideo() {
+  window.dispatchEvent(new Event(STUDY_VIDEO));
+}
+
+export function onStudyVideoRequest(handler: () => void) {
+  window.addEventListener(STUDY_VIDEO, handler);
+  return () => window.removeEventListener(STUDY_VIDEO, handler);
 }

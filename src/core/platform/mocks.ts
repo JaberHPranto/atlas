@@ -4,6 +4,7 @@ import {
   noteKeys,
   rewriteLinks,
 } from "@/core/vault/links";
+import { videoId, watchUrl } from "@/core/video/youtube";
 import { VaultError } from "./errors";
 import type {
   Frontmatter,
@@ -71,7 +72,7 @@ const nowSecs = () => Math.floor(Date.now() / 1000);
 const later = <T>(fn: () => T): Promise<T> => Promise.resolve().then(fn);
 
 const fail = (
-  kind: "notFound" | "invalidPath" | "alreadyExists",
+  kind: "notFound" | "invalidPath" | "alreadyExists" | "invalidNote",
   message: string
 ): never => {
   throw new VaultError({ kind, message });
@@ -136,6 +137,21 @@ export function createMockVault(): VaultApi {
   };
   for (const [i, [folder, title, kind, body]] of SEED.entries()) {
     put(folder, title, kind, body, nowSecs() - i * 3600);
+  }
+
+  // A video note, so the study view can be tried in a browser.
+  const demo = notes.get(
+    put(
+      "System Design",
+      "Design a chat app (video)",
+      "video",
+      "The talk starts with requirements at [1:05](https://www.youtube.com/watch?v=xyWdyqP0dUQ&t=65s), then fans out messages through a queue.\n",
+      nowSecs() - 30
+    ).path
+  );
+  if (demo) {
+    demo.front = { ...demo.front, source: watchUrl("xyWdyqP0dUQ") };
+    demo.summary = { ...demo.summary, source: watchUrl("xyWdyqP0dUQ") };
   }
 
   const getNote = (path: string) => notes.get(path) ?? fail("notFound", path);
@@ -372,6 +388,31 @@ export function createMockVault(): VaultApi {
     rename: (path, newName) => later(() => rename(path, newName)),
     move: (path, toFolder) => later(() => move(path, toFolder)),
     trash: (path) => later(() => trash(path)),
+    lookupVideo: (url) =>
+      later(() => {
+        const id =
+          videoId(url) ?? fail("invalidNote", "that isn't a YouTube link");
+        return {
+          id,
+          url: watchUrl(id),
+          title: "System design interview: chat app",
+          channel: "Mock channel",
+        };
+      }),
+    createVideoNote: (folder, url, title) =>
+      later(() => {
+        const id =
+          videoId(url) ?? fail("invalidNote", "that isn't a YouTube link");
+        const summary = create(
+          folder,
+          title.trim() || `YouTube ${id}`,
+          "video"
+        );
+        const note = getNote(summary.path);
+        note.front = { ...note.front, source: watchUrl(id) };
+        note.summary = { ...note.summary, source: watchUrl(id) };
+        return note.summary;
+      }),
     setMeta: (path, kind, tags) =>
       later(() => {
         const note = getNote(path);
