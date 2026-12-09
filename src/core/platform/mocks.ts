@@ -4,7 +4,7 @@ import {
   noteKeys,
   rewriteLinks,
 } from "@/core/vault/links";
-import { videoId, watchUrl } from "@/core/video/youtube";
+import { formatTime, videoId, watchUrl } from "@/core/video/youtube";
 import { VaultError } from "./errors";
 import type {
   Frontmatter,
@@ -114,7 +114,35 @@ function checkedName(name: string): string {
   return cleaned;
 }
 
+/** A stand-in "frame" for the browser mock: a gradient with the time on it. */
+function placeholderFrame(
+  width: number,
+  height: number,
+  label: string
+): string {
+  if (typeof document === "undefined") {
+    return "";
+  }
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.max(16, width);
+  canvas.height = Math.max(16, height);
+  const ctx = canvas.getContext("2d");
+  if (!ctx) {
+    return "";
+  }
+  const gradient = ctx.createLinearGradient(0, 0, canvas.width, canvas.height);
+  gradient.addColorStop(0, "#1f3b4d");
+  gradient.addColorStop(1, "#3d2b4f");
+  ctx.fillStyle = gradient;
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.fillStyle = "#f8e192";
+  ctx.font = `600 ${Math.round(canvas.height / 6)}px monospace`;
+  ctx.fillText(label, canvas.width / 12, canvas.height / 2);
+  return canvas.toDataURL("image/png");
+}
+
 export function createMockVault(): VaultApi {
+  const captures = new Map<string, string>();
   const folders = new Set(["System Design", "AI Design", "Concepts"]);
   const notes = new Map<string, MockNote>();
 
@@ -434,6 +462,29 @@ export function createMockVault(): VaultApi {
       }),
     installYtDlp: () => later(() => ({ path: "/mock/bin/yt-dlp" })),
     ytDlpStatus: () => later(() => ({ path: "/mock/bin/yt-dlp" })),
+    captureFrame: (notePath, rect, seconds) =>
+      later(() => {
+        const note = getNote(notePath);
+        const stem = baseName(note.summary.path).replace(MD_EXT, "");
+        const time = formatTime(seconds).replaceAll(":", "-");
+        const path = `_attachments/${stem}/${stem} ${time}.png`;
+        captures.set(
+          path,
+          placeholderFrame(
+            Math.round(rect.width),
+            Math.round(rect.height),
+            formatTime(seconds)
+          )
+        );
+        const depth = notePath.split("/").length - 1;
+        return { path, src: `${"../".repeat(depth)}${encodeURI(path)}` };
+      }),
+    fileUrl: (absolutePath) => {
+      const path = absolutePath.startsWith(`${MOCK_ROOT}/`)
+        ? absolutePath.slice(MOCK_ROOT.length + 1)
+        : absolutePath;
+      return captures.get(path) ?? absolutePath;
+    },
     setMeta: (path, kind, tags) =>
       later(() => {
         const note = getNote(path);

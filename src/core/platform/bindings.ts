@@ -206,6 +206,17 @@ async transcriptGet(url: string, refresh: boolean) : Promise<Result<Transcript, 
     if(e instanceof Error) throw e;
     else return { status: "error", error: e  as any };
 }
+},
+/**
+ * Captures the video frame under `rect` and saves it beside the note.
+ */
+async frameCapture(notePath: string, rect: CaptureRect, seconds: number) : Promise<Result<Capture, AppError>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("frame_capture", { notePath, rect, seconds }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
 }
 }
 
@@ -229,6 +240,23 @@ export type AppError = { kind: "notFound"; message: string } | { kind: "invalidP
  * A note that links to another, with the line the link sits on.
  */
 export type Backlink = { note: NoteSummary; context: string }
+/**
+ * A saved frame capture.
+ */
+export type Capture = { 
+/**
+ * Vault-relative path of the PNG.
+ */
+path: string; 
+/**
+ * The image's path relative to the note, URL-encoded, for Markdown.
+ */
+src: string }
+/**
+ * The player's box in CSS pixels, relative to the webview, plus the
+ * webview's own CSS size (to map onto device pixels).
+ */
+export type CaptureRect = { x: number; y: number; width: number; height: number; viewportWidth: number; viewportHeight: number }
 export type Frontmatter = { 
 /**
  * Stable ULID; survives renames and moves.

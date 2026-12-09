@@ -1,6 +1,7 @@
 import { PlayIcon } from "@hugeicons/core-free-icons";
 import type { Editor, JSONContent } from "@tiptap/core";
 import { mergeAttributes, Node } from "@tiptap/core";
+import { NodeSelection } from "@tiptap/pm/state";
 import type { NodeViewProps } from "@tiptap/react";
 import { NodeViewWrapper, ReactNodeViewRenderer } from "@tiptap/react";
 import {
@@ -56,7 +57,12 @@ export function insertIntoNote(
   editor: Editor,
   content: JSONContent | JSONContent[]
 ) {
-  const untouched = !editor.isFocused && editor.state.selection.from <= 1;
+  const { selection } = editor.state;
+  if (selection instanceof NodeSelection) {
+    // A selected block (say, the capture just added) stays; add after it.
+    return editor.chain().focus().insertContentAt(selection.to, content).run();
+  }
+  const untouched = !editor.isFocused && selection.from <= 1;
   const chain = editor.chain();
   if (untouched) {
     chain.focus("end");

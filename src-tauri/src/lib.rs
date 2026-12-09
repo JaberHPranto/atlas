@@ -1,6 +1,7 @@
 //! Atlas's native core. Rust owns the vault (files + index) and everything
 //! heavy or secret; the React UI only calls the typed commands in `commands`.
 
+mod capture;
 mod commands;
 mod error;
 mod settings;
@@ -43,6 +44,7 @@ fn specta_builder() -> Builder<tauri::Wry> {
             commands::ytdlp_status,
             commands::ytdlp_install,
             commands::transcript_get,
+            commands::frame_capture,
         ])
         .events(collect_events![watcher::VaultChanged])
 }
@@ -68,6 +70,17 @@ pub(crate) fn default_vault_root(app: &tauri::AppHandle) -> PathBuf {
         .join("Atlas")
 }
 
+/// Lets the webview load images (captures, pasted pictures) from the vault
+/// through the asset protocol. Nothing outside the vault is reachable.
+pub(crate) fn allow_vault_files(app: &tauri::AppHandle, root: &std::path::Path) {
+    if let Err(err) = app.asset_protocol_scope().allow_directory(root, true) {
+        eprintln!(
+            "atlas: could not allow images from {}: {err}",
+            root.display()
+        );
+    }
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let builder = specta_builder();
@@ -85,6 +98,9 @@ pub fn run() {
                     None
                 }
             };
+            if vault.is_some() {
+                allow_vault_files(app.handle(), &root);
+            }
             let watching = vault
                 .as_ref()
                 .and_then(|_| watcher::watch(app.handle(), &root));

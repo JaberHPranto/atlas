@@ -46,6 +46,8 @@ const SHORTCUTS: [string, string][] = [
   ["[[", "Link to another note"],
   [":", "Insert an emoji"],
   ["Ctrl D", "Duplicate the current block"],
+  ["Alt T", "Timestamp at the video's current time (video notes)"],
+  ["Alt S", "Capture the video frame into the note (video notes)"],
 ];
 
 function Section({

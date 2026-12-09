@@ -66,7 +66,9 @@ export function NoteView({ path }: { path: string }) {
             : "flex min-h-0 flex-1"
         }
       >
-        {video ? <VideoPane editor={editor} videoId={video} /> : null}
+        {video ? (
+          <VideoPane editor={editor} notePath={summary.path} videoId={video} />
+        ) : null}
         <div className="min-h-0 flex-1 overflow-y-auto">
           <article
             className={
@@ -84,6 +86,7 @@ export function NoteView({ path }: { path: string }) {
             </div>
             <Editor
               markdown={body}
+              notePath={summary.path}
               onChange={autosave.queue}
               onReady={setEditor}
             />

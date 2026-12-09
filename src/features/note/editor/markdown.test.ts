@@ -33,6 +33,11 @@ describe("note Markdown round-trip", () => {
     expect(roundTrip(plain)).toBe(plain);
   });
 
+  it("keeps images with encoded relative paths", () => {
+    const md = "![12:34](../_attachments/Chat/Chat%2012-34.png)";
+    expect(roundTrip(md)).toBe(md);
+  });
+
   it("keeps tables", () => {
     const md =
       "| Approach | Cost |\n| --- | --- |\n| Token bucket | Low |\n| Sliding window | Medium |";

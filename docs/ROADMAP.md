@@ -22,13 +22,14 @@ and decisions live in the SRS doc; this file tracks build order.
 - [x] Slash menu, block handle, selection toolbar, tables, code blocks (lowlight)
 - [x] Command palette (Ctrl K) replacing the search page
 - [x] Zen mode, light theme toggle, settings (vault location)
-- [ ] Note kind picker and tags in the note header
+- [x] Note kind picker and tags in the note header; unknown frontmatter kept
 
 ## M2 · Study a video (R6, R8, R9)
 
-- [ ] Study a YouTube link: player beside the note, `T` inserts a timestamp chip, chips seek
-- [ ] Transcripts via a bundled yt-dlp sidecar, cached in SQLite; transcript panel
-- [ ] Frame capture (`xcap`) into `_attachments`, snapshots strip
+- [x] Study a YouTube link: player beside the note, `Alt T` inserts a timestamp chip, chips seek
+- [x] Transcripts via yt-dlp (found on PATH or downloaded on request), cached in SQLite; transcript panel
+- [x] Frame capture into `_attachments` (WebKitGTK snapshot on Linux, xcap on Windows/macOS), snapshots strip
+- [ ] Try on real machines: the embed in each OS webview, capture on Windows and macOS
 
 ## M3 · Whiteboard (R7, R12 rendering, R16)
 

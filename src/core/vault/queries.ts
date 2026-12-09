@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
-import type { Note, NoteKind } from "@/core/platform";
+import type { CaptureRect, Note, NoteKind } from "@/core/platform";
 import { vault } from "@/core/platform";
 import { videoId } from "@/core/video/youtube";
 import { linkKey } from "./links";
@@ -243,3 +243,10 @@ export function useCreateVideoNote() {
     onSuccess: () => client.invalidateQueries({ queryKey: vaultKeys.all }),
   });
 }
+
+/** Captures the video frame under the player and saves it beside the note. */
+export const useCaptureFrame = (notePath: string) =>
+  useMutation({
+    mutationFn: (input: { rect: CaptureRect; seconds: number }) =>
+      vault.captureFrame(notePath, input.rect, input.seconds),
+  });

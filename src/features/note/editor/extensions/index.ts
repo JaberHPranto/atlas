@@ -9,6 +9,7 @@ import StarterKit from "@tiptap/starter-kit";
 import { common, createLowlight } from "lowlight";
 import { BlockShortcuts } from "./block-shortcuts";
 import { EmojiPicker } from "./emoji-picker";
+import { NoteContext, NoteImage } from "./note-image";
 import { SlashCommand } from "./slash-command";
 import { Timestamp } from "./timestamp";
 import { WikiLink } from "./wiki-link";
@@ -46,5 +47,7 @@ export function editorExtensions(): Extensions {
     BlockShortcuts,
     WikiLink,
     Timestamp,
+    NoteImage,
+    NoteContext,
   ];
 }

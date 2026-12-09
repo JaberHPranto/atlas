@@ -161,6 +161,7 @@ pub fn vault_open(
     // Open first, so a bad folder leaves the current vault untouched.
     let opened = Vault::open(&root)?;
     let info = opened.info()?;
+    crate::allow_vault_files(&app, &root);
     *state
         .vault
         .lock()
@@ -279,4 +280,21 @@ pub async fn transcript_get(
             .map_err(|e| AppError::Io(e.to_string()))??;
     with_vault(&state, |v| v.cache_transcript(&transcript))?;
     Ok(transcript)
+}
+
+/// Captures the video frame under `rect` and saves it beside the note.
+#[tauri::command]
+#[specta::specta]
+pub async fn frame_capture(
+    window: tauri::WebviewWindow,
+    state: State<'_, AppState>,
+    note_path: String,
+    rect: crate::capture::CaptureRect,
+    seconds: f64,
+) -> Result<crate::vault::Capture> {
+    if !seconds.is_finite() {
+        return Err(AppError::InvalidNote("bad time".into()));
+    }
+    let image = crate::capture::grab(&window, &rect).await?;
+    with_vault(&state, |v| v.save_capture(&note_path, &image, seconds))
 }

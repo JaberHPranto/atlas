@@ -1,4 +1,9 @@
-import { Clock01Icon, PauseIcon, PlayIcon } from "@hugeicons/core-free-icons";
+import {
+  Camera01Icon,
+  Clock01Icon,
+  PauseIcon,
+  PlayIcon,
+} from "@hugeicons/core-free-icons";
 import { useEffect, useRef, useSyncExternalStore } from "react";
 import { formatTime } from "@/core/video/youtube";
 import { Icon, Kbd } from "@/design";
@@ -6,13 +11,21 @@ import type { YouTubePlayer } from "./player";
 import { setActivePlayer } from "./player";
 
 interface VideoPlayerProps {
+  capturing: boolean;
+  /** Captures the frame on screen into the note. */
+  onCapture: () => void;
   /** Inserts a timestamp chip for the current time into the note. */
   onTimestamp: (seconds: number) => void;
   player: YouTubePlayer;
 }
 
 /** The video, 16:9, with a slim bar: play/pause, time, and "Timestamp". */
-export function VideoPlayer({ player, onTimestamp }: VideoPlayerProps) {
+export function VideoPlayer({
+  player,
+  onTimestamp,
+  onCapture,
+  capturing,
+}: VideoPlayerProps) {
   const frame = useRef<HTMLIFrameElement>(null);
   const { videoId } = player;
   const state = useSyncExternalStore(player.subscribe, player.snapshot);
@@ -63,6 +76,17 @@ export function VideoPlayer({ player, onTimestamp }: VideoPlayerProps) {
           {state.duration ? ` / ${formatTime(state.duration)}` : ""}
         </span>
         <span className="flex-1" />
+        <button
+          className="border-line text-muted hover:border-line-strong hover:text-text flex h-8 items-center gap-1.5 rounded-full border px-3 text-xs font-medium disabled:opacity-50"
+          disabled={capturing}
+          onClick={onCapture}
+          title="Save the frame on screen into the note"
+          type="button"
+        >
+          <Icon icon={Camera01Icon} size={14} />
+          {capturing ? "Capturing…" : "Capture"}
+          <Kbd>Alt S</Kbd>
+        </button>
         <button
           className="border-line text-muted hover:border-line-strong hover:text-text flex h-8 items-center gap-1.5 rounded-full border px-3 text-xs font-medium"
           onClick={() => onTimestamp(player.currentTime())}

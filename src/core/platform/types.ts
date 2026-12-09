@@ -1,6 +1,8 @@
 /** Shared shapes, re-exported from the generated bindings so features never import them directly. */
 import type {
   Backlink,
+  Capture,
+  CaptureRect,
   Note,
   NoteKind,
   NoteSummary,
@@ -16,6 +18,8 @@ import type {
 export type {
   AppError,
   Backlink,
+  Capture,
+  CaptureRect,
   Frontmatter,
   Note,
   NoteKind,
@@ -34,6 +38,15 @@ export type {
 export interface VaultApi {
   /** Notes that link to the note at `path`. */
   backlinks: (path: string) => Promise<Backlink[]>;
+  /**
+   * Captures the video frame under `rect` (the player, in CSS pixels) and
+   * saves it beside the note at `notePath`.
+   */
+  captureFrame: (
+    notePath: string,
+    rect: CaptureRect,
+    seconds: number
+  ) => Promise<Capture>;
   create: (
     folder: string,
     title: string,
@@ -46,6 +59,8 @@ export interface VaultApi {
     url: string,
     title: string
   ) => Promise<NoteSummary>;
+  /** A URL the webview can load for a file inside the vault (an image). */
+  fileUrl: (absolutePath: string) => string;
   info: () => Promise<VaultInfo>;
   /** Downloads the official yt-dlp release for Atlas to use. */
   installYtDlp: () => Promise<YtDlpStatus>;

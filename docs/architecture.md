@@ -15,6 +15,9 @@ features/*  ──▶ core/vault (Query) ──▶  core/platform  ──IPC─�
                                                                   ├─ index.rs   SQLite: notes, FTS5, links
                                                                   └─ mod.rs     Vault: files, rename/move, relink, sync
                                                                  watcher.rs     notify → sync → VaultChanged event
+                                                                 youtube.rs     video ids, oEmbed title lookup
+                                                                 transcript.rs  yt-dlp → json3/VTT → merged lines
+                                                                 capture.rs     frame capture (per OS) → PNG
                                                                  settings.rs    settings.json (vault folder)
 ```
 
@@ -59,6 +62,26 @@ saves.
 
 The index schema has a version (`PRAGMA user_version`); an old index is dropped and
 rebuilt from the files, since the files are the source of truth.
+
+## Studying a video
+
+A video note is a note with `kind: video` and `source:` set to the watch URL. The
+player is a `youtube-nocookie.com` embed driven through its postMessage API
+(`features/note/video/player.ts`), so no YouTube script runs in the app and messages
+from other origins are ignored.
+
+Everything a video note adds is plain Markdown:
+
+- a timestamp: `[12:34](https://www.youtube.com/watch?v=ID&t=754s)`
+- a capture: `![12:34](../_attachments/Note/Note 12-34.png)` (path relative to the note)
+
+Transcripts come from yt-dlp (Atlas's data folder, else `PATH`) and are cached in the
+index database's `transcripts` table, which index rebuilds leave alone.
+
+The player's pixels belong to another origin, so captures are taken natively: a
+WebKitGTK snapshot of the webview on Linux, the screen region under the player with
+`xcap` on Windows and macOS. Images load through Tauri's asset protocol, scoped to the
+open vault.
 
 ## Errors
 
