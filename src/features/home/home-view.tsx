@@ -8,7 +8,7 @@ import {
 } from "@hugeicons/core-free-icons";
 import type { IconSvgElement } from "@hugeicons/react";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { requestPalette } from "@/core/ui/requests";
+import { requestPalette, requestStudyVideo } from "@/core/ui/requests";
 import { greeting, KIND_LABEL, shortAgo } from "@/core/vault/format";
 import { useCreateNote, useRecentNotes } from "@/core/vault/queries";
 import { useSubjectTone } from "@/core/vault/subjects";
@@ -71,7 +71,7 @@ export function HomeView() {
         <QuickAction
           icon={PlayIcon}
           label="Study a video"
-          soon="M2"
+          onClick={requestStudyVideo}
           sub="Paste a YouTube link"
           tone="aqua"
         />

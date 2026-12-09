@@ -1,3 +1,4 @@
+import { convertFileSrc } from "@tauri-apps/api/core";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { commands, events } from "./bindings";
 import { unwrap } from "./errors";
@@ -48,6 +49,18 @@ export const tauriVault: VaultApi = {
     return typeof picked === "string" ? picked : null;
   },
   settings: () => commands.settingsGet(),
+  createVideoNote: async (folder, url, title) =>
+    unwrap(await commands.videoNoteCreate(folder, url, title)),
+  lookupVideo: async (url) => unwrap(await commands.videoLookup(url)),
+  transcript: async (url, refresh) =>
+    unwrap(await commands.transcriptGet(url, refresh)),
+  installYtDlp: async () => unwrap(await commands.ytdlpInstall()),
+  ytDlpStatus: async () => unwrap(await commands.ytdlpStatus()),
+  captureFrame: async (notePath, rect, seconds) =>
+    unwrap(await commands.frameCapture(notePath, rect, seconds)),
+  fileUrl: (absolutePath) => convertFileSrc(absolutePath),
+  setMeta: async (path, kind, tags) =>
+    unwrap(await commands.noteSetMeta(path, kind, tags)),
   trash: async (path) => {
     unwrap(await commands.entryTrash(path));
   },

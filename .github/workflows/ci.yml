@@ -42,3 +42,34 @@ jobs:
         run: cd src-tauri && cargo test
       - name: Bindings are up to date
         run: git diff --exit-code src/core/platform/bindings.ts
+
+  # The Linux job above covers everything shared; this one compiles and tests
+  # the Windows- and macOS-only code (frame capture with xcap, paths).
+  desktop:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Frontend build (Tauri embeds it)
+        run: pnpm build
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+      - name: Rust lint
+        working-directory: src-tauri
+        run: cargo clippy --all-targets -- -D warnings
+      - name: Rust tests
+        working-directory: src-tauri
+        run: cargo test

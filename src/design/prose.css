@@ -255,3 +255,62 @@
   content: "";
   background: var(--soft-aqua);
 }
+
+/* Timestamp chips: a mono time on a butter pill; click plays from there. */
+.atlas-prose .timestamp-chip {
+  display: inline-flex;
+  gap: 4px;
+  align-items: center;
+  padding: 0 7px;
+  font-family: var(--font-mono);
+  font-size: 0.82em;
+  line-height: 1.6;
+  vertical-align: 0.08em;
+  color: var(--butter);
+  cursor: pointer;
+  background: var(--soft-butter);
+  border: 1px solid transparent;
+  border-radius: 999px;
+}
+.atlas-prose .timestamp-chip:hover {
+  border-color: var(--butter);
+}
+.atlas-prose .timestamp-chip-selected {
+  outline: 2px solid var(--butter);
+  outline-offset: 1px;
+}
+[data-theme="light"] .atlas-prose .timestamp-chip {
+  color: #8a6100;
+}
+
+/* Images and frame captures: rounded, never wider than the page. */
+.atlas-prose .note-image {
+  position: relative;
+  width: fit-content;
+  margin: 0.9rem 0;
+}
+.atlas-prose .note-image img {
+  display: block;
+  max-width: 100%;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+.atlas-prose .note-image-selected {
+  outline: 2px solid var(--aqua);
+  outline-offset: 2px;
+}
+.atlas-prose .note-image-play {
+  position: absolute;
+  bottom: 10px;
+  left: 10px;
+  display: inline-flex;
+  gap: 4px;
+  align-items: center;
+  padding: 2px 8px;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--butter);
+  cursor: pointer;
+  background: rgb(14 16 21 / 0.72);
+  border-radius: 999px;
+}

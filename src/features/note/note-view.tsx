@@ -1,21 +1,24 @@
 import { CheckmarkCircle01Icon, Clock01Icon } from "@hugeicons/core-free-icons";
 import { Link } from "@tanstack/react-router";
+import type { Editor as TiptapEditor } from "@tiptap/core";
+import { useState } from "react";
 import { useUiPref } from "@/core/ui/prefs";
-import { KIND_LABEL } from "@/core/vault/format";
 import { useNote, useSaveNote } from "@/core/vault/queries";
-import { useSubjectTone } from "@/core/vault/subjects";
-import { Icon, PencilLine, Pill } from "@/design";
+import { videoId } from "@/core/video/youtube";
+import { Icon, PencilLine } from "@/design";
 import { Backlinks } from "./backlinks";
 import { Editor } from "./editor/editor";
+import { NoteMeta } from "./note-meta";
 import { NoteTitle } from "./note-title";
 import type { SaveStatus } from "./use-autosave";
 import { useAutosave } from "./use-autosave";
+import { VideoPane } from "./video/video-pane";
 
 export function NoteView({ path }: { path: string }) {
   const note = useNote(path);
   const save = useSaveNote(path);
-  const subjectTone = useSubjectTone();
   const zen = useUiPref("zen");
+  const [editor, setEditor] = useState<TiptapEditor | null>(null);
   const autosave = useAutosave((markdown: string) =>
     save.mutateAsync(markdown)
   );
@@ -38,6 +41,7 @@ export function NoteView({ path }: { path: string }) {
   }
 
   const { summary, body } = note.data;
+  const video = summary.source ? videoId(summary.source) : null;
   const folderParts = summary.folder ? summary.folder.split("/") : [];
 
   return (
@@ -55,27 +59,40 @@ export function NoteView({ path }: { path: string }) {
         </header>
       )}
 
-      <div className="min-h-0 flex-1 overflow-y-auto">
-        <article className="mx-auto min-h-full max-w-[800px] py-9 pr-12 pl-24">
-          <div className="flex gap-2">
-            <Pill tone={subjectTone(summary.folder)}>
-              {KIND_LABEL[summary.kind]}
-            </Pill>
-            {summary.tags.map((tag) => (
-              <Pill key={tag} tone="mint">
-                {tag}
-              </Pill>
-            ))}
-          </div>
-          <div className="mt-3.5">
-            <NoteTitle path={summary.path} title={summary.title} />
-          </div>
-          <div className="mt-0.5 mb-6">
-            <PencilLine width={200} />
-          </div>
-          <Editor markdown={body} onChange={autosave.queue} />
-          <Backlinks path={summary.path} />
-        </article>
+      <div
+        className={
+          video
+            ? "grid min-h-0 flex-1 grid-cols-[minmax(380px,46%)_1fr]"
+            : "flex min-h-0 flex-1"
+        }
+      >
+        {video ? (
+          <VideoPane editor={editor} notePath={summary.path} videoId={video} />
+        ) : null}
+        <div className="min-h-0 flex-1 overflow-y-auto">
+          <article
+            className={
+              video
+                ? "mx-auto min-h-full max-w-[760px] py-9 pr-10 pl-20"
+                : "mx-auto min-h-full max-w-[800px] py-9 pr-12 pl-24"
+            }
+          >
+            <NoteMeta summary={summary} />
+            <div className="mt-3.5">
+              <NoteTitle path={summary.path} title={summary.title} />
+            </div>
+            <div className="mt-0.5 mb-6">
+              <PencilLine width={200} />
+            </div>
+            <Editor
+              markdown={body}
+              notePath={summary.path}
+              onChange={autosave.queue}
+              onReady={setEditor}
+            />
+            <Backlinks path={summary.path} />
+          </article>
+        </div>
       </div>
     </div>
   );

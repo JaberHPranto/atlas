@@ -1,7 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
-import type { Note, NoteKind } from "@/core/platform";
+import type { CaptureRect, Note, NoteKind } from "@/core/platform";
 import { vault } from "@/core/platform";
+import { videoId } from "@/core/video/youtube";
 import { linkKey } from "./links";
 
 /** Query keys live in one place so invalidation stays consistent. */
@@ -127,6 +128,29 @@ export const useMoveEntry = () =>
     vault.move(input.path, input.toFolder)
   );
 
+export function useSetNoteMeta(path: string) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (input: { kind: NoteKind; tags: string[] }) =>
+      vault.setMeta(path, input.kind, input.tags),
+    onSuccess: (summary) => {
+      client.setQueryData<Note>(vaultKeys.note(path), (old) =>
+        old
+          ? {
+              ...old,
+              summary,
+              front: { ...old.front, kind: summary.kind, tags: summary.tags },
+            }
+          : old
+      );
+      client.invalidateQueries({
+        queryKey: vaultKeys.all,
+        predicate: (q) => q.queryKey[1] !== "note",
+      });
+    },
+  });
+}
+
 export const useTrashEntry = () =>
   useVaultMutation((path: string) => vault.trash(path));
 
@@ -174,3 +198,55 @@ export function useOpenVault() {
     },
   });
 }
+
+/** Looks up a YouTube link (title, channel) while the user types; null for non-links. */
+export const useVideoLookup = (url: string) =>
+  useQuery({
+    queryKey: ["video", videoId(url)],
+    queryFn: () => vault.lookupVideo(url),
+    enabled: videoId(url) !== null,
+    staleTime: Number.POSITIVE_INFINITY,
+    retry: false,
+  });
+
+/** A video's transcript; `refresh` refetches with yt-dlp. */
+export function useTranscript(url: string | null) {
+  const client = useQueryClient();
+  const key = ["transcript", url ? videoId(url) : null];
+  const query = useQuery({
+    queryKey: key,
+    queryFn: () => vault.transcript(url ?? "", false),
+    enabled: url !== null,
+    staleTime: Number.POSITIVE_INFINITY,
+    retry: false,
+  });
+  const refresh = useMutation({
+    mutationFn: () => vault.transcript(url ?? "", true),
+    onSuccess: (transcript) => client.setQueryData(key, transcript),
+  });
+  return { query, refresh };
+}
+
+export function useInstallYtDlp() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: () => vault.installYtDlp(),
+    onSuccess: () => client.invalidateQueries({ queryKey: ["transcript"] }),
+  });
+}
+
+export function useCreateVideoNote() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (input: { folder: string; url: string; title: string }) =>
+      vault.createVideoNote(input.folder, input.url, input.title),
+    onSuccess: () => client.invalidateQueries({ queryKey: vaultKeys.all }),
+  });
+}
+
+/** Captures the video frame under the player and saves it beside the note. */
+export const useCaptureFrame = (notePath: string) =>
+  useMutation({
+    mutationFn: (input: { rect: CaptureRect; seconds: number }) =>
+      vault.captureFrame(notePath, input.rect, input.seconds),
+  });

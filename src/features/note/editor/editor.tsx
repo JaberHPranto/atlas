@@ -1,3 +1,4 @@
+import type { Editor as TiptapEditor } from "@tiptap/core";
 import { EditorContent, useEditor } from "@tiptap/react";
 import { useEffect, useRef } from "react";
 import { BlockHandle } from "./block-handle";
@@ -12,7 +13,11 @@ interface EditorProps {
    * loads it; echoes of its own saves are ignored.
    */
   markdown: string;
+  /** The note's vault path; image paths in the note are relative to it. */
+  notePath: string;
   onChange: (markdown: string) => void;
+  /** Gets the editor once it exists, for panes that insert into the note. */
+  onReady?: (editor: TiptapEditor | null) => void;
 }
 
 /**
@@ -20,7 +25,7 @@ interface EditorProps {
  * Slash menu, block handle (add / drag / turn into), selection toolbar, code
  * highlighting, highlights and emoji. Markdown stays plain and portable.
  */
-export function Editor({ markdown, onChange }: EditorProps) {
+export function Editor({ markdown, notePath, onChange, onReady }: EditorProps) {
   // Recent bodies this editor produced, so a save coming back isn't mistaken
   // for an outside change while the user keeps typing.
   const written = useRef<string[]>([markdown]);
@@ -41,6 +46,23 @@ export function Editor({ markdown, onChange }: EditorProps) {
       onChange(next);
     },
   });
+
+  useEffect(() => {
+    if (!editor) {
+      return;
+    }
+    const storage = (
+      editor.storage as unknown as Record<string, { path: string } | undefined>
+    ).noteContext;
+    if (storage) {
+      storage.path = notePath;
+    }
+  }, [editor, notePath]);
+
+  useEffect(() => {
+    onReady?.(editor);
+    return () => onReady?.(null);
+  }, [editor, onReady]);
 
   useEffect(() => {
     if (!editor || written.current.includes(markdown)) {

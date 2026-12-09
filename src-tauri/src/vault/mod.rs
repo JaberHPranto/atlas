@@ -22,6 +22,16 @@ use note::{Frontmatter, NoteKind};
 
 const WELCOME: &str = include_str!("welcome.md");
 
+/// A saved frame capture.
+#[derive(Debug, Clone, PartialEq, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct Capture {
+    /// Vault-relative path of the PNG.
+    pub path: String,
+    /// The image's path relative to the note, URL-encoded, for Markdown.
+    pub src: String,
+}
+
 /// A whole note, as the editor needs it.
 #[derive(Debug, Clone, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
@@ -249,6 +259,26 @@ impl Vault {
             front.title = note::first_heading(body).unwrap_or_else(|| stem_of(&absolute));
         }
         self.write(&absolute, &note::render(&front, body)?)?;
+        self.index_file(&absolute)
+    }
+
+    /// Changes a note's kind and tags, leaving its body alone.
+    pub fn set_meta(&mut self, path: &str, kind: NoteKind, tags: &[String]) -> Result<NoteSummary> {
+        let absolute = paths::resolve_note(&self.root, path)?;
+        let (mut front, body) = note::parse(&fs::read_to_string(&absolute)?)?;
+        front.kind = kind;
+        front.tags = note::clean_tags(tags);
+        self.write(&absolute, &note::render(&front, &body)?)?;
+        self.index_file(&absolute)
+    }
+
+    /// Creates a video note: kind `video`, `source` set to the watch URL.
+    pub fn create_video(&mut self, folder: &str, title: &str, source: &str) -> Result<NoteSummary> {
+        let note = self.create(folder, title, NoteKind::Video)?;
+        let absolute = paths::resolve_note(&self.root, &note.path)?;
+        let (mut front, body) = note::parse(&fs::read_to_string(&absolute)?)?;
+        front.source = Some(source.to_owned());
+        self.write(&absolute, &note::render(&front, &body)?)?;
         self.index_file(&absolute)
     }
 
@@ -499,6 +529,45 @@ impl Vault {
         Ok(())
     }
 
+    /// Saves a captured frame for the note at `note_path` into
+    /// `_attachments/<note name>/` and returns where it went.
+    pub fn save_capture(
+        &self,
+        note_path: &str,
+        image: &image::RgbaImage,
+        seconds: f64,
+    ) -> Result<Capture> {
+        let note = paths::resolve_note(&self.root, note_path)?;
+        let stem = stem_of(&note);
+        let dir = self.root.join("_attachments").join(&stem);
+        fs::create_dir_all(&dir)?;
+        let file = crate::capture::capture_path(&dir, &stem, seconds);
+        let tmp = file.with_extension("png.tmp");
+        image
+            .save_with_format(&tmp, image::ImageFormat::Png)
+            .map_err(|e| AppError::Io(e.to_string()))?;
+        fs::rename(&tmp, &file)?;
+        let path = self.relative(&file)?;
+        let depth = note_path.matches('/').count();
+        let src = format!("{}{}", "../".repeat(depth), encode_path(&path));
+        Ok(Capture { path, src })
+    }
+
+    pub fn cached_transcript(
+        &self,
+        video_id: &str,
+    ) -> Result<Option<crate::transcript::Transcript>> {
+        self.index.transcript(video_id)
+    }
+
+    pub fn cache_transcript(&mut self, transcript: &crate::transcript::Transcript) -> Result<()> {
+        let now = std::time::SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map(|d| i64::try_from(d.as_secs()).unwrap_or_default())
+            .unwrap_or_default();
+        self.index.store_transcript(transcript, now)
+    }
+
     /// The note a `[[link]]` target points to, if any.
     pub fn resolve_link(&self, target: &str) -> Result<Option<NoteSummary>> {
         self.index.resolve(target)
@@ -539,6 +608,24 @@ fn checked_name(name: &str) -> Result<String> {
         return Err(AppError::InvalidPath(format!("{stem} is reserved")));
     }
     Ok(stem)
+}
+
+/// Percent-encodes a vault path for a Markdown link (spaces, `(`, `)`, `#`, …),
+/// keeping `/` and Unicode letters readable.
+fn encode_path(path: &str) -> String {
+    path.chars()
+        .map(|c| match c {
+            ' ' => "%20".to_owned(),
+            '(' => "%28".to_owned(),
+            ')' => "%29".to_owned(),
+            '#' => "%23".to_owned(),
+            '%' => "%25".to_owned(),
+            '?' => "%3F".to_owned(),
+            '<' => "%3C".to_owned(),
+            '>' => "%3E".to_owned(),
+            _ => c.to_string(),
+        })
+        .collect()
 }
 
 fn content_hash(text: &str) -> u64 {
@@ -814,6 +901,49 @@ mod tests {
         fs::remove_file(&outside).unwrap();
         assert_eq!(vault.sync_paths(&[outside]).unwrap(), ["Outside.md"]);
         assert!(vault.resolve_link("Outside").unwrap().is_none());
+    }
+
+    #[test]
+    fn set_meta_changes_kind_and_tags_only() {
+        let (_dir, mut vault) = temp_vault();
+        let note = vault.create("", "Kafka", NoteKind::Note).unwrap();
+        vault.save(&note.path, "Partitions and offsets.").unwrap();
+        let updated = vault
+            .set_meta(
+                &note.path,
+                NoteKind::Concept,
+                &["#streaming".into(), "Streaming".into()],
+            )
+            .unwrap();
+        assert_eq!(updated.kind, NoteKind::Concept);
+        assert_eq!(updated.tags, ["streaming"]);
+        assert_eq!(
+            vault.read(&note.path).unwrap().body,
+            "Partitions and offsets."
+        );
+    }
+
+    #[test]
+    fn captures_are_saved_beside_the_note_with_a_relative_src() {
+        let (_dir, mut vault) = temp_vault();
+        let note = vault
+            .create("System Design", "Chat app (talk)", NoteKind::Video)
+            .unwrap();
+        let capture = vault
+            .save_capture(&note.path, &image::RgbaImage::new(32, 18), 754.0)
+            .unwrap();
+        assert_eq!(
+            capture.path,
+            "_attachments/Chat app (talk)/Chat app (talk) 12-34.png"
+        );
+        assert_eq!(
+            capture.src,
+            "../_attachments/Chat%20app%20%28talk%29/Chat%20app%20%28talk%29%2012-34.png"
+        );
+        assert!(vault.root().join(&capture.path).is_file());
+        assert!(vault
+            .save_capture("../outside.md", &image::RgbaImage::new(1, 1), 0.0)
+            .is_err());
     }
 
     #[test]

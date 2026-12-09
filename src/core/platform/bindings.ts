@@ -142,6 +142,81 @@ async vaultOpen(path: string | null) : Promise<Result<VaultInfo, AppError>> {
     if(e instanceof Error) throw e;
     else return { status: "error", error: e  as any };
 }
+},
+/**
+ * Sets a note's kind and tags (tags are cleaned: no `#`, no duplicates).
+ */
+async noteSetMeta(path: string, kind: NoteKind, tags: string[]) : Promise<Result<NoteSummary, AppError>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("note_set_meta", { path, kind, tags }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * Recognises a YouTube link and looks up the video's title and channel.
+ */
+async videoLookup(url: string) : Promise<Result<VideoInfo, AppError>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("video_lookup", { url }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * Creates a note for studying the video at `url` in `folder`.
+ */
+async videoNoteCreate(folder: string, url: string, title: string) : Promise<Result<NoteSummary, AppError>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("video_note_create", { folder, url, title }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+async ytdlpStatus() : Promise<Result<YtDlpStatus, AppError>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("ytdlp_status") };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * Downloads the official yt-dlp release into Atlas's data folder.
+ */
+async ytdlpInstall() : Promise<Result<YtDlpStatus, AppError>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("ytdlp_install") };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * The transcript of the YouTube video at `url`: from the cache, or fetched
+ * with yt-dlp (and cached). `refresh` skips the cache.
+ */
+async transcriptGet(url: string, refresh: boolean) : Promise<Result<Transcript, AppError>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("transcript_get", { url, refresh }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * Captures the video frame under `rect` and saves it beside the note.
+ */
+async frameCapture(notePath: string, rect: CaptureRect, seconds: number) : Promise<Result<Capture, AppError>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("frame_capture", { notePath, rect, seconds }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
 }
 }
 
@@ -165,6 +240,23 @@ export type AppError = { kind: "notFound"; message: string } | { kind: "invalidP
  * A note that links to another, with the line the link sits on.
  */
 export type Backlink = { note: NoteSummary; context: string }
+/**
+ * A saved frame capture.
+ */
+export type Capture = { 
+/**
+ * Vault-relative path of the PNG.
+ */
+path: string; 
+/**
+ * The image's path relative to the note, URL-encoded, for Markdown.
+ */
+src: string }
+/**
+ * The player's box in CSS pixels, relative to the webview, plus the
+ * webview's own CSS size (to map onto device pixels).
+ */
+export type CaptureRect = { x: number; y: number; width: number; height: number; viewportWidth: number; viewportHeight: number }
 export type Frontmatter = { 
 /**
  * Stable ULID; survives renames and moves.
@@ -186,7 +278,15 @@ export type Note = { summary: NoteSummary; front: Frontmatter;
  * Markdown body without the frontmatter.
  */
 body: string }
-export type NoteKind = "note" | "concept" | "case-study" | "clip"
+export type NoteKind = 
+/**
+ * Also what an unknown `kind:` (from another app) reads as.
+ */
+"note" | "concept" | "case-study" | "clip" | 
+/**
+ * Notes taken while studying a video (`source` is the video's URL).
+ */
+"video"
 /**
  * What the index knows about one note.
  */
@@ -201,11 +301,24 @@ export type SearchHit = { note: NoteSummary;
  * A short excerpt; matched words are wrapped in `\u{2}` … `\u{3}`.
  */
 snippet: string }
+/**
+ * One line of a transcript.
+ */
+export type Segment = { 
+/**
+ * Seconds from the start of the video.
+ */
+start: number; text: string }
 export type Settings = { 
 /**
  * Absolute path of the vault folder; `None` means the default location.
  */
 vaultPath: string | null }
+export type Transcript = { videoId: string; 
+/**
+ * Caption language code from YouTube, e.g. `en` or `en-orig`.
+ */
+language: string; segments: Segment[] }
 /**
  * One entry of the library tree: a folder with children, or a note.
  */
@@ -219,6 +332,22 @@ export type VaultChanged = {
  */
 paths: string[] }
 export type VaultInfo = { root: string; noteCount: number }
+/**
+ * What the "Study a video" dialog shows before the note is created.
+ */
+export type VideoInfo = { id: string; 
+/**
+ * Canonical `https://www.youtube.com/watch?v=…`.
+ */
+url: string; 
+/**
+ * `None` when the lookup failed (offline, private video).
+ */
+title: string | null; channel: string | null }
+/**
+ * Whether yt-dlp is available, and where.
+ */
+export type YtDlpStatus = { path: string | null }
 
 /** tauri-specta globals **/
 

@@ -4,6 +4,7 @@ import {
   noteKeys,
   rewriteLinks,
 } from "@/core/vault/links";
+import { formatTime, videoId, watchUrl } from "@/core/video/youtube";
 import { VaultError } from "./errors";
 import type {
   Frontmatter,
@@ -53,6 +54,7 @@ const SEED: [string, string, NoteKind, string][] = [
 ];
 
 const WHITESPACE = /\s+/u;
+const LEADING_HASH = /^#+/u;
 const MARKDOWN_MARKS = /[#*_`>]|- \[[ x]\]/gu;
 const UNSAFE_NAME = /[/\\:*?"<>|#]/gu;
 const MD_EXT = /\.md$/u;
@@ -63,6 +65,19 @@ const nextId = () => {
   counter += 1;
   return `mock-${Date.now().toString(36)}-${counter.toString(36)}`;
 };
+const MOCK_TRANSCRIPT = [
+  "Hi everyone, today we're designing a chat app like WhatsApp.",
+  "Let's start with the requirements: one-to-one chat, group chat, and online status.",
+  "We expect about fifty million daily users sending forty messages each.",
+  "Messages go through a WebSocket gateway that keeps one connection per device.",
+  "The gateway publishes each message to a queue, partitioned by conversation id.",
+  "Fan-out workers read the queue and deliver to every member of the conversation.",
+  "Offline members get the message later from the inbox table when they reconnect.",
+  "For storage we use a wide-column store keyed by conversation and time.",
+  "Presence is a separate service with heartbeats every thirty seconds.",
+  "Finally, let's talk about end-to-end encryption and what the server can't see.",
+].map((text, i) => ({ start: 12 + i * 47, text }));
+
 const MOCK_ROOT = "~/Documents/Atlas (browser mock)";
 const nowSecs = () => Math.floor(Date.now() / 1000);
 
@@ -70,7 +85,7 @@ const nowSecs = () => Math.floor(Date.now() / 1000);
 const later = <T>(fn: () => T): Promise<T> => Promise.resolve().then(fn);
 
 const fail = (
-  kind: "notFound" | "invalidPath" | "alreadyExists",
+  kind: "notFound" | "invalidPath" | "alreadyExists" | "invalidNote",
   message: string
 ): never => {
   throw new VaultError({ kind, message });
@@ -99,7 +114,35 @@ function checkedName(name: string): string {
   return cleaned;
 }
 
+/** A stand-in "frame" for the browser mock: a gradient with the time on it. */
+function placeholderFrame(
+  width: number,
+  height: number,
+  label: string
+): string {
+  if (typeof document === "undefined") {
+    return "";
+  }
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.max(16, width);
+  canvas.height = Math.max(16, height);
+  const ctx = canvas.getContext("2d");
+  if (!ctx) {
+    return "";
+  }
+  const gradient = ctx.createLinearGradient(0, 0, canvas.width, canvas.height);
+  gradient.addColorStop(0, "#1f3b4d");
+  gradient.addColorStop(1, "#3d2b4f");
+  ctx.fillStyle = gradient;
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.fillStyle = "#f8e192";
+  ctx.font = `600 ${Math.round(canvas.height / 6)}px monospace`;
+  ctx.fillText(label, canvas.width / 12, canvas.height / 2);
+  return canvas.toDataURL("image/png");
+}
+
 export function createMockVault(): VaultApi {
+  const captures = new Map<string, string>();
   const folders = new Set(["System Design", "AI Design", "Concepts"]);
   const notes = new Map<string, MockNote>();
 
@@ -135,6 +178,21 @@ export function createMockVault(): VaultApi {
   };
   for (const [i, [folder, title, kind, body]] of SEED.entries()) {
     put(folder, title, kind, body, nowSecs() - i * 3600);
+  }
+
+  // A video note, so the study view can be tried in a browser.
+  const demo = notes.get(
+    put(
+      "System Design",
+      "Design a chat app (video)",
+      "video",
+      "The talk starts with requirements at [1:05](https://www.youtube.com/watch?v=xyWdyqP0dUQ&t=65s), then fans out messages through a queue.\n",
+      nowSecs() - 30
+    ).path
+  );
+  if (demo) {
+    demo.front = { ...demo.front, source: watchUrl("xyWdyqP0dUQ") };
+    demo.summary = { ...demo.summary, source: watchUrl("xyWdyqP0dUQ") };
   }
 
   const getNote = (path: string) => notes.get(path) ?? fail("notFound", path);
@@ -371,6 +429,90 @@ export function createMockVault(): VaultApi {
     rename: (path, newName) => later(() => rename(path, newName)),
     move: (path, toFolder) => later(() => move(path, toFolder)),
     trash: (path) => later(() => trash(path)),
+    lookupVideo: (url) =>
+      later(() => {
+        const id =
+          videoId(url) ?? fail("invalidNote", "that isn't a YouTube link");
+        return {
+          id,
+          url: watchUrl(id),
+          title: "System design interview: chat app",
+          channel: "Mock channel",
+        };
+      }),
+    createVideoNote: (folder, url, title) =>
+      later(() => {
+        const id =
+          videoId(url) ?? fail("invalidNote", "that isn't a YouTube link");
+        const summary = create(
+          folder,
+          title.trim() || `YouTube ${id}`,
+          "video"
+        );
+        const note = getNote(summary.path);
+        note.front = { ...note.front, source: watchUrl(id) };
+        note.summary = { ...note.summary, source: watchUrl(id) };
+        return note.summary;
+      }),
+    transcript: (url) =>
+      later(() => {
+        const id =
+          videoId(url) ?? fail("invalidNote", "that isn't a YouTube link");
+        return { videoId: id, language: "en", segments: MOCK_TRANSCRIPT };
+      }),
+    installYtDlp: () => later(() => ({ path: "/mock/bin/yt-dlp" })),
+    ytDlpStatus: () => later(() => ({ path: "/mock/bin/yt-dlp" })),
+    captureFrame: (notePath, rect, seconds) =>
+      later(() => {
+        const note = getNote(notePath);
+        const stem = baseName(note.summary.path).replace(MD_EXT, "");
+        const time = formatTime(seconds).replaceAll(":", "-");
+        const path = `_attachments/${stem}/${stem} ${time}.png`;
+        captures.set(
+          path,
+          placeholderFrame(
+            Math.round(rect.width),
+            Math.round(rect.height),
+            formatTime(seconds)
+          )
+        );
+        const depth = notePath.split("/").length - 1;
+        return { path, src: `${"../".repeat(depth)}${encodeURI(path)}` };
+      }),
+    fileUrl: (absolutePath) => {
+      const path = absolutePath.startsWith(`${MOCK_ROOT}/`)
+        ? absolutePath.slice(MOCK_ROOT.length + 1)
+        : absolutePath;
+      return captures.get(path) ?? absolutePath;
+    },
+    setMeta: (path, kind, tags) =>
+      later(() => {
+        const note = getNote(path);
+        const seen = new Set<string>();
+        const clean = tags
+          .map((t) =>
+            t
+              .trim()
+              .replace(LEADING_HASH, "")
+              .split(WHITESPACE)
+              .filter(Boolean)
+              .join("-")
+          )
+          .filter((t) => {
+            const key = t.toLowerCase();
+            const fresh = t !== "" && !seen.has(key);
+            seen.add(key);
+            return fresh;
+          });
+        note.front = { ...note.front, kind, tags: clean };
+        note.summary = {
+          ...note.summary,
+          kind,
+          tags: clean,
+          updatedAt: nowSecs(),
+        };
+        return note.summary;
+      }),
     backlinks: (path) => later(() => linkersOf(path)),
     // The browser mock has no disk to watch and no folders to pick.
     onChange: () => () => undefined,
