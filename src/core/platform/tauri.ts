@@ -51,6 +51,10 @@ export const tauriVault: VaultApi = {
   createVideoNote: async (folder, url, title) =>
     unwrap(await commands.videoNoteCreate(folder, url, title)),
   lookupVideo: async (url) => unwrap(await commands.videoLookup(url)),
+  transcript: async (url, refresh) =>
+    unwrap(await commands.transcriptGet(url, refresh)),
+  installYtDlp: async () => unwrap(await commands.ytdlpInstall()),
+  ytDlpStatus: async () => unwrap(await commands.ytdlpStatus()),
   setMeta: async (path, kind, tags) =>
     unwrap(await commands.noteSetMeta(path, kind, tags)),
   trash: async (path) => {

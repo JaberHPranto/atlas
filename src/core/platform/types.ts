@@ -6,9 +6,11 @@ import type {
   NoteSummary,
   SearchHit,
   Settings,
+  Transcript,
   TreeNode,
   VaultInfo,
   VideoInfo,
+  YtDlpStatus,
 } from "./bindings";
 
 export type {
@@ -19,10 +21,13 @@ export type {
   NoteKind,
   NoteSummary,
   SearchHit,
+  Segment,
   Settings,
+  Transcript,
   TreeNode,
   VaultInfo,
   VideoInfo,
+  YtDlpStatus,
 } from "./bindings";
 
 /** Everything the UI can ask the vault. Implemented by Tauri and by the browser mock. */
@@ -42,6 +47,8 @@ export interface VaultApi {
     title: string
   ) => Promise<NoteSummary>;
   info: () => Promise<VaultInfo>;
+  /** Downloads the official yt-dlp release for Atlas to use. */
+  installYtDlp: () => Promise<YtDlpStatus>;
   /** Recognises a YouTube link and looks up its title (null title if offline). */
   lookupVideo: (url: string) => Promise<VideoInfo>;
   /** Moves a note or folder into `toFolder` ("" is the root); resolves to its new path. */
@@ -70,7 +77,13 @@ export interface VaultApi {
     tags: string[]
   ) => Promise<NoteSummary>;
   settings: () => Promise<Settings>;
+  /**
+   * The transcript of a YouTube video, cached after the first fetch. Fails
+   * with `notFound` "yt-dlp" when yt-dlp isn't installed.
+   */
+  transcript: (url: string, refresh: boolean) => Promise<Transcript>;
   /** Moves a note or folder to the vault's trash. */
   trash: (path: string) => Promise<void>;
   tree: () => Promise<TreeNode[]>;
+  ytDlpStatus: () => Promise<YtDlpStatus>;
 }

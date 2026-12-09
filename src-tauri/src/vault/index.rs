@@ -10,6 +10,7 @@ use serde::Serialize;
 use super::links::{link_key, FoundLink};
 use super::note::NoteKind;
 use crate::error::Result;
+use crate::transcript::Transcript;
 
 /// What the index knows about one note.
 #[derive(Debug, Clone, PartialEq, Serialize, specta::Type)]
@@ -82,6 +83,14 @@ CREATE TABLE IF NOT EXISTS links (
 );
 CREATE INDEX IF NOT EXISTS links_target ON links(target);
 CREATE INDEX IF NOT EXISTS links_source ON links(source);
+-- A cache of fetched transcripts. Not derived from the vault's files, so
+-- schema bumps and rebuilds leave it alone.
+CREATE TABLE IF NOT EXISTS transcripts (
+    video_id   TEXT PRIMARY KEY,
+    language   TEXT NOT NULL,
+    segments   TEXT NOT NULL,
+    fetched_at INTEGER NOT NULL
+);
 CREATE VIRTUAL TABLE IF NOT EXISTS notes_fts USING fts5(
     path UNINDEXED, title, body, tokenize = 'unicode61 remove_diacritics 2'
 );
@@ -254,6 +263,39 @@ impl Index {
             }
         }
         Ok(sources)
+    }
+
+    /// A cached transcript, if this video's was fetched before.
+    pub fn transcript(&self, video_id: &str) -> Result<Option<Transcript>> {
+        let row: Option<(String, String)> = self
+            .conn
+            .query_row(
+                "SELECT language, segments FROM transcripts WHERE video_id = ?1",
+                params![video_id],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .optional()?;
+        Ok(row.and_then(|(language, segments)| {
+            // A cache entry that no longer parses is treated as missing.
+            serde_json::from_str(&segments)
+                .ok()
+                .map(|segments| Transcript {
+                    video_id: video_id.to_owned(),
+                    language,
+                    segments,
+                })
+        }))
+    }
+
+    pub fn store_transcript(&mut self, transcript: &Transcript, fetched_at: i64) -> Result<()> {
+        let segments = serde_json::to_string(&transcript.segments)
+            .map_err(|e| crate::error::AppError::Index(e.to_string()))?;
+        self.conn.execute(
+            "INSERT INTO transcripts (video_id, language, segments, fetched_at) VALUES (?1, ?2, ?3, ?4)
+             ON CONFLICT(video_id) DO UPDATE SET language = ?2, segments = ?3, fetched_at = ?4",
+            params![transcript.video_id, transcript.language, segments, fetched_at],
+        )?;
+        Ok(())
     }
 
     pub fn count(&self) -> Result<u32> {
@@ -481,6 +523,24 @@ mod tests {
             index.sources_linking_to(&["cache".into()]).unwrap(),
             ["a.md"]
         );
+    }
+
+    #[test]
+    fn caches_transcripts_across_clears() {
+        use crate::transcript::Segment;
+        let mut index = Index::in_memory().unwrap();
+        assert!(index.transcript("abc").unwrap().is_none());
+        let transcript = Transcript {
+            video_id: "abc".into(),
+            language: "en".into(),
+            segments: vec![Segment {
+                start: 1.5,
+                text: "hello".into(),
+            }],
+        };
+        index.store_transcript(&transcript, 10).unwrap();
+        index.clear().unwrap();
+        assert_eq!(index.transcript("abc").unwrap(), Some(transcript));
     }
 
     #[test]

@@ -519,6 +519,21 @@ impl Vault {
         Ok(())
     }
 
+    pub fn cached_transcript(
+        &self,
+        video_id: &str,
+    ) -> Result<Option<crate::transcript::Transcript>> {
+        self.index.transcript(video_id)
+    }
+
+    pub fn cache_transcript(&mut self, transcript: &crate::transcript::Transcript) -> Result<()> {
+        let now = std::time::SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map(|d| i64::try_from(d.as_secs()).unwrap_or_default())
+            .unwrap_or_default();
+        self.index.store_transcript(transcript, now)
+    }
+
     /// The note a `[[link]]` target points to, if any.
     pub fn resolve_link(&self, target: &str) -> Result<Option<NoteSummary>> {
         self.index.resolve(target)

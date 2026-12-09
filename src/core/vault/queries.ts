@@ -209,6 +209,32 @@ export const useVideoLookup = (url: string) =>
     retry: false,
   });
 
+/** A video's transcript; `refresh` refetches with yt-dlp. */
+export function useTranscript(url: string | null) {
+  const client = useQueryClient();
+  const key = ["transcript", url ? videoId(url) : null];
+  const query = useQuery({
+    queryKey: key,
+    queryFn: () => vault.transcript(url ?? "", false),
+    enabled: url !== null,
+    staleTime: Number.POSITIVE_INFINITY,
+    retry: false,
+  });
+  const refresh = useMutation({
+    mutationFn: () => vault.transcript(url ?? "", true),
+    onSuccess: (transcript) => client.setQueryData(key, transcript),
+  });
+  return { query, refresh };
+}
+
+export function useInstallYtDlp() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: () => vault.installYtDlp(),
+    onSuccess: () => client.invalidateQueries({ queryKey: ["transcript"] }),
+  });
+}
+
 export function useCreateVideoNote() {
   const client = useQueryClient();
   return useMutation({

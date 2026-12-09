@@ -1,19 +1,20 @@
 import { Clock01Icon, PauseIcon, PlayIcon } from "@hugeicons/core-free-icons";
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useSyncExternalStore } from "react";
 import { formatTime } from "@/core/video/youtube";
 import { Icon, Kbd } from "@/design";
-import { setActivePlayer, YouTubePlayer } from "./player";
+import type { YouTubePlayer } from "./player";
+import { setActivePlayer } from "./player";
 
 interface VideoPlayerProps {
   /** Inserts a timestamp chip for the current time into the note. */
   onTimestamp: (seconds: number) => void;
-  videoId: string;
+  player: YouTubePlayer;
 }
 
 /** The video, 16:9, with a slim bar: play/pause, time, and "Timestamp". */
-export function VideoPlayer({ videoId, onTimestamp }: VideoPlayerProps) {
+export function VideoPlayer({ player, onTimestamp }: VideoPlayerProps) {
   const frame = useRef<HTMLIFrameElement>(null);
-  const [player] = useState(() => new YouTubePlayer(videoId));
+  const { videoId } = player;
   const state = useSyncExternalStore(player.subscribe, player.snapshot);
 
   useEffect(() => {

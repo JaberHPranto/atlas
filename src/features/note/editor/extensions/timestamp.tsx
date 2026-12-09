@@ -1,5 +1,5 @@
 import { PlayIcon } from "@hugeicons/core-free-icons";
-import type { Editor } from "@tiptap/core";
+import type { Editor, JSONContent } from "@tiptap/core";
 import { mergeAttributes, Node } from "@tiptap/core";
 import type { NodeViewProps } from "@tiptap/react";
 import { NodeViewWrapper, ReactNodeViewRenderer } from "@tiptap/react";
@@ -48,23 +48,37 @@ function TimestampView({ node, selected }: NodeViewProps) {
   );
 }
 
+/**
+ * Inserts at the caret if the user has put one in the note; a note that was
+ * never clicked into gets additions at its end, not above its first line.
+ */
+export function insertIntoNote(
+  editor: Editor,
+  content: JSONContent | JSONContent[]
+) {
+  const untouched = !editor.isFocused && editor.state.selection.from <= 1;
+  const chain = editor.chain();
+  if (untouched) {
+    chain.focus("end");
+  } else {
+    chain.focus();
+  }
+  return chain.insertContent(content).run();
+}
+
 /** Inserts a chip for `seconds` into the video that's playing. */
 export function insertTimestamp(editor: Editor, seconds: number) {
   const player = activePlayer();
   if (!player) {
     return false;
   }
-  return editor
-    .chain()
-    .focus()
-    .insertContent([
-      {
-        type: "timestamp",
-        attrs: { videoId: player.videoId, seconds: Math.floor(seconds) },
-      },
-      { type: "text", text: " " },
-    ])
-    .run();
+  return insertIntoNote(editor, [
+    {
+      type: "timestamp",
+      attrs: { videoId: player.videoId, seconds: Math.floor(seconds) },
+    },
+    { type: "text", text: " " },
+  ]);
 }
 
 /**

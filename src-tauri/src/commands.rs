@@ -7,6 +7,7 @@ use tauri::{AppHandle, State};
 
 use crate::error::{AppError, Result};
 use crate::settings::Settings;
+use crate::transcript::{Transcript, YtDlpStatus};
 use crate::vault::index::{Backlink, NoteSummary, SearchHit};
 use crate::vault::note::NoteKind;
 use crate::vault::{Note, TreeNode, Vault, VaultInfo};
@@ -221,4 +222,61 @@ pub fn video_note_create(
     with_vault(&state, |v| {
         v.create_video(&folder, &title, &crate::youtube::watch_url(&id))
     })
+}
+
+/// Where Atlas keeps tools it downloads (yt-dlp).
+fn bin_dir(app: &AppHandle) -> Result<std::path::PathBuf> {
+    use tauri::Manager;
+    app.path()
+        .app_data_dir()
+        .map(|dir| dir.join("bin"))
+        .map_err(|e| AppError::Io(e.to_string()))
+}
+
+#[tauri::command]
+#[specta::specta]
+pub fn ytdlp_status(app: AppHandle) -> Result<YtDlpStatus> {
+    let path = crate::transcript::find_ytdlp(&bin_dir(&app)?);
+    Ok(YtDlpStatus {
+        path: path.map(|p| p.to_string_lossy().into_owned()),
+    })
+}
+
+/// Downloads the official yt-dlp release into Atlas's data folder.
+#[tauri::command]
+#[specta::specta]
+pub async fn ytdlp_install(app: AppHandle) -> Result<YtDlpStatus> {
+    let path = crate::transcript::install_ytdlp(&bin_dir(&app)?).await?;
+    Ok(YtDlpStatus {
+        path: Some(path.to_string_lossy().into_owned()),
+    })
+}
+
+/// The transcript of the YouTube video at `url`: from the cache, or fetched
+/// with yt-dlp (and cached). `refresh` skips the cache.
+#[tauri::command]
+#[specta::specta]
+pub async fn transcript_get(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    url: String,
+    refresh: bool,
+) -> Result<Transcript> {
+    let video_id = crate::youtube::video_id(&url)
+        .ok_or_else(|| AppError::InvalidNote("that isn't a YouTube link".into()))?;
+    if !refresh {
+        if let Some(cached) = with_vault(&state, |v| v.cached_transcript(&video_id))? {
+            return Ok(cached);
+        }
+    }
+    let ytdlp = crate::transcript::find_ytdlp(&bin_dir(&app)?)
+        .ok_or_else(|| AppError::NotFound("yt-dlp".into()))?;
+    // yt-dlp takes seconds; run it off the async threads, without holding the vault.
+    let id = video_id.clone();
+    let transcript =
+        tauri::async_runtime::spawn_blocking(move || crate::transcript::fetch(&ytdlp, &id))
+            .await
+            .map_err(|e| AppError::Io(e.to_string()))??;
+    with_vault(&state, |v| v.cache_transcript(&transcript))?;
+    Ok(transcript)
 }

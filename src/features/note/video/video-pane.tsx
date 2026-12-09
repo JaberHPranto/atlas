@@ -1,5 +1,9 @@
 import type { Editor } from "@tiptap/core";
+import { useState } from "react";
+import { watchUrl } from "@/core/video/youtube";
 import { insertTimestamp } from "../editor/extensions/timestamp";
+import { YouTubePlayer } from "./player";
+import { TranscriptPanel } from "./transcript-panel";
 import { VideoPlayer } from "./video-player";
 
 interface VideoPaneProps {
@@ -7,12 +11,13 @@ interface VideoPaneProps {
   videoId: string;
 }
 
-/** The study column beside a video note: the player, then (soon) transcript and snapshots. */
+/** The study column beside a video note: the player, then the transcript. */
 export function VideoPane({ videoId, editor }: VideoPaneProps) {
+  const [player] = useState(() => new YouTubePlayer(videoId));
   return (
     <aside
       aria-label="Video"
-      className="border-line flex min-h-0 flex-col gap-4 overflow-y-auto border-r p-5"
+      className="border-line flex min-h-0 flex-col gap-5 border-r p-5"
     >
       <VideoPlayer
         onTimestamp={(seconds) => {
@@ -20,7 +25,12 @@ export function VideoPane({ videoId, editor }: VideoPaneProps) {
             insertTimestamp(editor, seconds);
           }
         }}
-        videoId={videoId}
+        player={player}
+      />
+      <TranscriptPanel
+        editor={editor}
+        player={player}
+        url={watchUrl(videoId)}
       />
     </aside>
   );

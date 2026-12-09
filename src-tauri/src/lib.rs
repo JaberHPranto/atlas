@@ -4,6 +4,7 @@
 mod commands;
 mod error;
 mod settings;
+mod transcript;
 mod vault;
 mod watcher;
 mod youtube;
@@ -39,6 +40,9 @@ fn specta_builder() -> Builder<tauri::Wry> {
             commands::note_set_meta,
             commands::video_lookup,
             commands::video_note_create,
+            commands::ytdlp_status,
+            commands::ytdlp_install,
+            commands::transcript_get,
         ])
         .events(collect_events![watcher::VaultChanged])
 }

@@ -175,6 +175,37 @@ async videoNoteCreate(folder: string, url: string, title: string) : Promise<Resu
     if(e instanceof Error) throw e;
     else return { status: "error", error: e  as any };
 }
+},
+async ytdlpStatus() : Promise<Result<YtDlpStatus, AppError>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("ytdlp_status") };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * Downloads the official yt-dlp release into Atlas's data folder.
+ */
+async ytdlpInstall() : Promise<Result<YtDlpStatus, AppError>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("ytdlp_install") };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * The transcript of the YouTube video at `url`: from the cache, or fetched
+ * with yt-dlp (and cached). `refresh` skips the cache.
+ */
+async transcriptGet(url: string, refresh: boolean) : Promise<Result<Transcript, AppError>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("transcript_get", { url, refresh }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
 }
 }
 
@@ -242,11 +273,24 @@ export type SearchHit = { note: NoteSummary;
  * A short excerpt; matched words are wrapped in `\u{2}` … `\u{3}`.
  */
 snippet: string }
+/**
+ * One line of a transcript.
+ */
+export type Segment = { 
+/**
+ * Seconds from the start of the video.
+ */
+start: number; text: string }
 export type Settings = { 
 /**
  * Absolute path of the vault folder; `None` means the default location.
  */
 vaultPath: string | null }
+export type Transcript = { videoId: string; 
+/**
+ * Caption language code from YouTube, e.g. `en` or `en-orig`.
+ */
+language: string; segments: Segment[] }
 /**
  * One entry of the library tree: a folder with children, or a note.
  */
@@ -272,6 +316,10 @@ url: string;
  * `None` when the lookup failed (offline, private video).
  */
 title: string | null; channel: string | null }
+/**
+ * Whether yt-dlp is available, and where.
+ */
+export type YtDlpStatus = { path: string | null }
 
 /** tauri-specta globals **/
 

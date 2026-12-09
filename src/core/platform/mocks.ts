@@ -65,6 +65,19 @@ const nextId = () => {
   counter += 1;
   return `mock-${Date.now().toString(36)}-${counter.toString(36)}`;
 };
+const MOCK_TRANSCRIPT = [
+  "Hi everyone, today we're designing a chat app like WhatsApp.",
+  "Let's start with the requirements: one-to-one chat, group chat, and online status.",
+  "We expect about fifty million daily users sending forty messages each.",
+  "Messages go through a WebSocket gateway that keeps one connection per device.",
+  "The gateway publishes each message to a queue, partitioned by conversation id.",
+  "Fan-out workers read the queue and deliver to every member of the conversation.",
+  "Offline members get the message later from the inbox table when they reconnect.",
+  "For storage we use a wide-column store keyed by conversation and time.",
+  "Presence is a separate service with heartbeats every thirty seconds.",
+  "Finally, let's talk about end-to-end encryption and what the server can't see.",
+].map((text, i) => ({ start: 12 + i * 47, text }));
+
 const MOCK_ROOT = "~/Documents/Atlas (browser mock)";
 const nowSecs = () => Math.floor(Date.now() / 1000);
 
@@ -413,6 +426,14 @@ export function createMockVault(): VaultApi {
         note.summary = { ...note.summary, source: watchUrl(id) };
         return note.summary;
       }),
+    transcript: (url) =>
+      later(() => {
+        const id =
+          videoId(url) ?? fail("invalidNote", "that isn't a YouTube link");
+        return { videoId: id, language: "en", segments: MOCK_TRANSCRIPT };
+      }),
+    installYtDlp: () => later(() => ({ path: "/mock/bin/yt-dlp" })),
+    ytDlpStatus: () => later(() => ({ path: "/mock/bin/yt-dlp" })),
     setMeta: (path, kind, tags) =>
       later(() => {
         const note = getNote(path);
