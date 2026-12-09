@@ -63,6 +63,7 @@ const nextId = () => {
   counter += 1;
   return `mock-${Date.now().toString(36)}-${counter.toString(36)}`;
 };
+const MOCK_ROOT = "~/Documents/Atlas (browser mock)";
 const nowSecs = () => Math.floor(Date.now() / 1000);
 
 /** Runs `fn` asynchronously, turning a throw into a rejected promise like a real IPC call. */
@@ -334,7 +335,7 @@ export function createMockVault(): VaultApi {
   return {
     info: () =>
       later(() => ({
-        root: "~/Documents/Atlas (browser mock)",
+        root: MOCK_ROOT,
         noteCount: notes.size,
       })),
     tree: () => later(() => children("")),
@@ -371,6 +372,11 @@ export function createMockVault(): VaultApi {
     move: (path, toFolder) => later(() => move(path, toFolder)),
     trash: (path) => later(() => trash(path)),
     backlinks: (path) => later(() => linkersOf(path)),
+    // The browser mock has no disk to watch and no folders to pick.
+    onChange: () => () => undefined,
+    open: () => later(() => ({ root: MOCK_ROOT, noteCount: notes.size })),
+    pickFolder: () => later(() => null),
+    settings: () => later(() => ({ vaultPath: null })),
     resolveLink: (target) => later(() => resolveLink(target)),
   };
 }

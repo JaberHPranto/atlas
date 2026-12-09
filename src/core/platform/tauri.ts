@@ -1,4 +1,5 @@
-import { commands } from "./bindings";
+import { open as openDialog } from "@tauri-apps/plugin-dialog";
+import { commands, events } from "./bindings";
 import { unwrap } from "./errors";
 import type { VaultApi } from "./types";
 
@@ -20,6 +21,33 @@ export const tauriVault: VaultApi = {
     unwrap(await commands.entryMove(path, toFolder)),
   backlinks: async (path) => unwrap(await commands.noteBacklinks(path)),
   resolveLink: async (target) => unwrap(await commands.linkResolve(target)),
+  onChange: (listener) => {
+    // `listen` resolves later; stop as soon as it does if we were already told to.
+    let stop: (() => void) | null = null;
+    let stopped = false;
+    events.vaultChanged
+      .listen((event) => listener(event.payload.paths))
+      .then((unlisten) => {
+        if (stopped) {
+          unlisten();
+        } else {
+          stop = unlisten;
+        }
+      });
+    return () => {
+      stopped = true;
+      stop?.();
+    };
+  },
+  open: async (path) => unwrap(await commands.vaultOpen(path)),
+  pickFolder: async () => {
+    const picked = await openDialog({
+      directory: true,
+      title: "Choose your Atlas vault folder",
+    });
+    return typeof picked === "string" ? picked : null;
+  },
+  settings: () => commands.settingsGet(),
   trash: async (path) => {
     unwrap(await commands.entryTrash(path));
   },

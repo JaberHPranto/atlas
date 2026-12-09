@@ -5,6 +5,7 @@ import type {
   NoteKind,
   NoteSummary,
   SearchHit,
+  Settings,
   TreeNode,
   VaultInfo,
 } from "./bindings";
@@ -17,6 +18,7 @@ export type {
   NoteKind,
   NoteSummary,
   SearchHit,
+  Settings,
   TreeNode,
   VaultInfo,
 } from "./bindings";
@@ -34,6 +36,15 @@ export interface VaultApi {
   info: () => Promise<VaultInfo>;
   /** Moves a note or folder into `toFolder` ("" is the root); resolves to its new path. */
   move: (path: string, toFolder: string) => Promise<string>;
+  /**
+   * Calls `listener` with the paths that changed outside Atlas (another app
+   * edited, added or removed notes). Returns a function that stops listening.
+   */
+  onChange: (listener: (paths: string[]) => void) => () => void;
+  /** Opens the vault at `path` (null: the default folder) and remembers it. */
+  open: (path: string | null) => Promise<VaultInfo>;
+  /** Asks the user for a folder; null if they cancel or there is no picker. */
+  pickFolder: () => Promise<string | null>;
   read: (path: string) => Promise<Note>;
   recent: (limit: number) => Promise<NoteSummary[]>;
   /** Renames a note or folder; resolves to its new path. */
@@ -42,6 +53,7 @@ export interface VaultApi {
   resolveLink: (target: string) => Promise<NoteSummary | null>;
   save: (path: string, body: string) => Promise<NoteSummary>;
   search: (query: string, limit: number) => Promise<SearchHit[]>;
+  settings: () => Promise<Settings>;
   /** Moves a note or folder to the vault's trash. */
   trash: (path: string) => Promise<void>;
   tree: () => Promise<TreeNode[]>;

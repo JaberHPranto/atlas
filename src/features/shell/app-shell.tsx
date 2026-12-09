@@ -1,11 +1,13 @@
 import { Outlet, useNavigate } from "@tanstack/react-router";
 import { useEffect } from "react";
+import { useVaultChanges } from "@/core/vault/queries";
 import { Panel } from "@/design";
 import { Sidebar } from "./sidebar";
 
 /** Window layout: sidebar on the window background, content in one floating panel. */
 export function AppShell() {
   const navigate = useNavigate();
+  useVaultChanges();
 
   // Ctrl/Cmd+K opens search from anywhere.
   useEffect(() => {

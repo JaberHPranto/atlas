@@ -127,12 +127,32 @@ async linkResolve(target: string) : Promise<Result<NoteSummary | null, AppError>
     if(e instanceof Error) throw e;
     else return { status: "error", error: e  as any };
 }
+},
+async settingsGet() : Promise<Settings> {
+    return await TAURI_INVOKE("settings_get");
+},
+/**
+ * Opens (or creates) the vault at `path`, or the default location when
+ * `path` is `None`, remembers the choice and watches the new folder.
+ */
+async vaultOpen(path: string | null) : Promise<Result<VaultInfo, AppError>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("vault_open", { path }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
 }
 }
 
 /** user-defined events **/
 
 
+export const events = __makeEvents__<{
+vaultChanged: VaultChanged
+}>({
+vaultChanged: "vault-changed"
+})
 
 /** user-defined constants **/
 
@@ -181,10 +201,23 @@ export type SearchHit = { note: NoteSummary;
  * A short excerpt; matched words are wrapped in `\u{2}` … `\u{3}`.
  */
 snippet: string }
+export type Settings = { 
+/**
+ * Absolute path of the vault folder; `None` means the default location.
+ */
+vaultPath: string | null }
 /**
  * One entry of the library tree: a folder with children, or a note.
  */
 export type TreeNode = { type: "folder"; name: string; path: string; children: TreeNode[] } | { type: "note"; name: string; path: string; title: string; kind: NoteKind }
+/**
+ * Sent to the UI after files changed outside Atlas.
+ */
+export type VaultChanged = { 
+/**
+ * Vault-relative paths of notes or folders that changed.
+ */
+paths: string[] }
 export type VaultInfo = { root: string; noteCount: number }
 
 /** tauri-specta globals **/

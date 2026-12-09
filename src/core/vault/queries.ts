@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useEffect } from "react";
 import type { Note, NoteKind } from "@/core/platform";
 import { vault } from "@/core/platform";
 import { linkKey } from "./links";
@@ -128,3 +129,48 @@ export const useMoveEntry = () =>
 
 export const useTrashEntry = () =>
   useVaultMutation((path: string) => vault.trash(path));
+
+/**
+ * Keeps the UI in step with notes changed outside Atlas (another editor, a sync
+ * client, git). Mount once, near the root.
+ */
+export function useVaultChanges() {
+  const client = useQueryClient();
+  useEffect(
+    () =>
+      vault.onChange((paths) => {
+        client.invalidateQueries({
+          queryKey: vaultKeys.all,
+          predicate: (query) => query.queryKey[1] !== "note",
+        });
+        // Changed notes reload (an open editor picks up the new text); a
+        // deleted note's query is dropped so it isn't refetched.
+        for (const path of paths) {
+          client.invalidateQueries({
+            queryKey: [...vaultKeys.all, "note"],
+            predicate: (query) => {
+              const notePath = String(query.queryKey[2] ?? "");
+              return notePath === path || notePath.startsWith(`${path}/`);
+            },
+          });
+        }
+      }),
+    [client]
+  );
+}
+
+/** App settings (the vault folder). */
+export const useSettings = () =>
+  useQuery({ queryKey: ["settings"], queryFn: () => vault.settings() });
+
+/** Switches to another vault folder (null: the default one). Everything reloads. */
+export function useOpenVault() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (path: string | null) => vault.open(path),
+    onSuccess: () => {
+      client.removeQueries({ queryKey: vaultKeys.all });
+      client.invalidateQueries();
+    },
+  });
+}
