@@ -50,7 +50,7 @@ export function NoteView({ path }: { path: string }) {
       </header>
 
       <div className="min-h-0 flex-1 overflow-y-auto">
-        <article className="paper-margin mx-auto min-h-full max-w-[800px] py-9 pr-12 pl-24">
+        <article className="mx-auto min-h-full max-w-[800px] py-9 pr-12 pl-24">
           <div className="flex gap-2">
             <Pill tone={subjectTone(summary.folder)}>
               {KIND_LABEL[summary.kind]}

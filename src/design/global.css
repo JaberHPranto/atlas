@@ -81,17 +81,4 @@
     );
     background-position: 0 20px;
   }
-  .paper-margin {
-    position: relative;
-  }
-  .paper-margin::before {
-    position: absolute;
-    top: 0;
-    bottom: 0;
-    left: 64px;
-    width: 1.5px;
-    pointer-events: none;
-    content: "";
-    background: var(--margin-line);
-  }
 }
