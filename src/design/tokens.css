@@ -1,0 +1,84 @@
+/*
+ * Atlas design tokens: the PawsDev palette (shared with Burrow and Sippy Paws)
+ * plus Atlas's "Modern + paper" surfaces. Components use these variables, never
+ * raw hex values. Spec: the Atlas brand & design guidelines doc.
+ */
+
+:root {
+  /* Brand palette (PawsDev) */
+  --mint: #88cca6;
+  --butter: #f8e192;
+  --aqua: #a8dadc;
+  --coral: #f28b82;
+  --ink: #181a20;
+  --cream: #f3efe6; /* index cards */
+  --sticky: #f7e7a6; /* sticky notes */
+
+  --font-display: "Outfit Variable", "Outfit", system-ui, sans-serif;
+  --font-body:
+    "Plus Jakarta Sans Variable", "Plus Jakarta Sans", system-ui, sans-serif;
+  --font-mono:
+    "JetBrains Mono Variable", "JetBrains Mono", ui-monospace, monospace;
+  --font-hand: "Caveat", "Comic Sans MS", cursive;
+
+  --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --dur: 160ms;
+}
+
+/* Dark is the reference theme. */
+:root,
+[data-theme="dark"] {
+  --window: #111318;
+  --panel: #1a1d24;
+  --raised: #22262f;
+  --hover: #2a2f39;
+  --line: rgb(255 255 255 / 0.07);
+  --line-strong: rgb(255 255 255 / 0.12);
+  --text: #eef0f4;
+  --text-muted: #a3a9b6;
+  --text-faint: #7f8596;
+  --glass: rgb(26 29 36 / 0.82);
+  --shadow-pop: 0 24px 60px rgb(0 0 0 / 0.5), 0 2px 8px rgb(0 0 0 / 0.3);
+  --highlight: inset 0 1px 0 rgb(255 255 255 / 0.04);
+  --rule: rgb(255 255 255 / 0.04);
+  --margin-line: rgb(242 139 130 / 0.28);
+  --marker: rgb(248 225 146 / 0.28);
+  --clip: #c9ced8;
+  --soft-aqua: rgb(168 218 220 / 0.13);
+  --soft-mint: rgb(136 204 166 / 0.13);
+  --soft-butter: rgb(248 225 146 / 0.13);
+  --soft-coral: rgb(242 139 130 / 0.13);
+  --on-soft-aqua: var(--aqua);
+  --on-soft-mint: var(--mint);
+  --on-soft-butter: var(--butter);
+  --on-soft-coral: var(--coral);
+  color-scheme: dark;
+}
+
+[data-theme="light"] {
+  --window: #f4efe4;
+  --panel: #fffdf8;
+  --raised: #f5f0e6;
+  --hover: #ece5d7;
+  --line: rgb(24 26 32 / 0.09);
+  --line-strong: rgb(24 26 32 / 0.16);
+  --text: #181a20;
+  --text-muted: #555b68;
+  --text-faint: #6e7380;
+  --glass: rgb(255 253 248 / 0.86);
+  --shadow-pop: 0 18px 40px rgb(60 48 30 / 0.14);
+  --highlight: none;
+  --rule: rgb(84 140 196 / 0.2);
+  --margin-line: rgb(226 96 86 / 0.45);
+  --marker: rgb(248 225 146 / 0.9);
+  --clip: #8a8f9a;
+  --soft-aqua: rgb(168 218 220 / 0.45);
+  --soft-mint: rgb(136 204 166 / 0.38);
+  --soft-butter: rgb(248 225 146 / 0.6);
+  --soft-coral: rgb(242 139 130 / 0.32);
+  --on-soft-aqua: var(--ink);
+  --on-soft-mint: var(--ink);
+  --on-soft-butter: var(--ink);
+  --on-soft-coral: var(--ink);
+  color-scheme: light;
+}

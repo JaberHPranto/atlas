@@ -1,0 +1,17 @@
+import { commands } from "./bindings";
+import { unwrap } from "./errors";
+import type { VaultApi } from "./types";
+
+export const tauriVault: VaultApi = {
+  info: async () => unwrap(await commands.vaultInfo()),
+  tree: async () => unwrap(await commands.vaultTree()),
+  read: async (path) => unwrap(await commands.noteRead(path)),
+  save: async (path, body) => unwrap(await commands.noteSave(path, body)),
+  create: async (folder, title, kind) =>
+    unwrap(await commands.noteCreate(folder, title, kind)),
+  createFolder: async (parent, name) =>
+    unwrap(await commands.folderCreate(parent, name)),
+  recent: async (limit) => unwrap(await commands.notesRecent(limit)),
+  search: async (query, limit) =>
+    unwrap(await commands.notesSearch(query, limit)),
+};
