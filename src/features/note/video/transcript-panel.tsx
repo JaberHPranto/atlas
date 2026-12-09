@@ -16,7 +16,7 @@ import type { Segment } from "@/core/platform";
 import { VaultError } from "@/core/platform";
 import { useInstallYtDlp, useTranscript } from "@/core/vault/queries";
 import { formatTime } from "@/core/video/youtube";
-import { Button, cx, Icon } from "@/design";
+import { cx, Icon } from "@/design";
 import { insertIntoNote } from "../editor/extensions/timestamp";
 import type { YouTubePlayer } from "./player";
 
@@ -110,58 +110,32 @@ export function TranscriptPanel({ url, player, editor }: TranscriptPanelProps) {
     error.message === "yt-dlp";
 
   return (
-    <section aria-label="Transcript" className="flex min-h-0 flex-1 flex-col">
-      <div className="flex items-center gap-2">
-        <h2 className="text-faint text-xs font-semibold tracking-[0.08em] uppercase">
-          Transcript
-        </h2>
-        {query.data ? (
-          <span className="text-faint font-mono text-[11px]">
-            {query.data.language}
-          </span>
-        ) : null}
-        <span className="flex-1" />
-        {query.data ? (
-          <button
-            aria-label="Fetch the transcript again"
-            className="text-faint hover:bg-raised hover:text-text grid size-7 place-items-center rounded-lg disabled:animate-spin"
-            disabled={refresh.isPending}
-            onClick={() => refresh.mutate()}
-            title="Fetch again"
-            type="button"
-          >
-            <Icon icon={RefreshIcon} size={14} />
-          </button>
-        ) : null}
-      </div>
-
+    <section
+      aria-label="Transcript"
+      className="flex min-h-0 flex-1 flex-col gap-2"
+    >
       {query.isPending ? (
-        <p className="text-faint mt-3 text-[13px]">
+        <p className="text-faint text-[13px]">
           Fetching the transcript… the first time takes a few seconds.
         </p>
       ) : null}
 
       {needsYtDlp ? (
-        <div className="border-line bg-raised mt-3 rounded-2xl border p-4">
-          <p className="text-[14px] font-medium">Transcripts need yt-dlp</p>
-          <p className="text-muted mt-1 text-[13px] leading-relaxed">
-            Atlas can download the official release from GitHub (about 30 MB)
-            and keep it in its own data folder. If you already use yt-dlp, put
-            it on your PATH instead.
-          </p>
-          <Button
-            className="mt-3"
+        <div className="bg-raised text-muted flex items-center gap-3 rounded-xl px-3.5 py-2.5 text-[13px]">
+          <span className="flex-1">
+            {install.isError
+              ? `Couldn't download yt-dlp: ${install.error.message}`
+              : "Transcripts need yt-dlp (about 30 MB, from GitHub), or yt-dlp on your PATH."}
+          </span>
+          <button
+            className="text-aqua hover:text-text flex shrink-0 items-center gap-1.5 font-semibold disabled:opacity-60"
             disabled={install.isPending}
             onClick={() => install.mutate()}
+            type="button"
           >
-            <Icon icon={Download01Icon} size={15} />
-            {install.isPending ? "Downloading…" : "Download yt-dlp"}
-          </Button>
-          {install.isError ? (
-            <p className="text-coral mt-2 text-xs" role="alert">
-              {install.error.message}
-            </p>
-          ) : null}
+            <Icon icon={Download01Icon} size={14} />
+            {install.isPending ? "Downloading…" : "Download"}
+          </button>
         </div>
       ) : null}
 
@@ -182,18 +156,36 @@ export function TranscriptPanel({ url, player, editor }: TranscriptPanelProps) {
 
       {query.data ? (
         <>
-          <label className="border-line bg-window focus-within:border-aqua mt-2.5 flex h-8 items-center gap-2 rounded-lg border px-2.5">
-            <Icon className="text-faint" icon={Search01Icon} size={13} />
-            <span className="sr-only">Find in transcript</span>
-            <input
-              className="placeholder:text-faint flex-1 bg-transparent text-[13px] outline-none"
-              onChange={(e) => setFilter(e.target.value)}
-              placeholder="Find in transcript"
-              value={filter}
-            />
-          </label>
+          <div className="flex items-center gap-2">
+            <label className="border-line bg-window focus-within:border-aqua flex h-8 flex-1 items-center gap-2 rounded-lg border px-2.5">
+              <Icon className="text-faint" icon={Search01Icon} size={13} />
+              <span className="sr-only">Find in transcript</span>
+              <input
+                className="placeholder:text-faint flex-1 bg-transparent text-[13px] outline-none"
+                onChange={(e) => setFilter(e.target.value)}
+                placeholder="Find in transcript"
+                value={filter}
+              />
+            </label>
+            <span
+              className="text-faint font-mono text-[11px]"
+              title="Caption language"
+            >
+              {query.data.language}
+            </span>
+            <button
+              aria-label="Fetch the transcript again"
+              className="text-faint hover:bg-raised hover:text-text grid size-7 place-items-center rounded-lg disabled:animate-spin"
+              disabled={refresh.isPending}
+              onClick={() => refresh.mutate()}
+              title="Fetch again"
+              type="button"
+            >
+              <Icon icon={RefreshIcon} size={14} />
+            </button>
+          </div>
           <ol
-            className="mt-2 min-h-0 flex-1 overflow-y-auto pr-1"
+            className="min-h-0 flex-1 overflow-y-auto pr-1"
             onWheel={() => {
               userScrolledAt.current = Date.now();
             }}

@@ -1,17 +1,26 @@
 import {
+  ArrowExpandIcon,
   Copy01Icon,
   Delete02Icon,
   DragDropVerticalIcon,
+  Image01Icon,
+  PlayIcon,
   PlusSignIcon,
+  ViewIcon,
 } from "@hugeicons/core-free-icons";
 import type { Editor } from "@tiptap/core";
 import { NodeSelection } from "@tiptap/pm/state";
 import type { EditorView } from "@tiptap/pm/view";
 import type { DragEvent } from "react";
 import { useEffect, useRef, useState } from "react";
+import { parseTime } from "@/core/video/youtube";
 import type { MenuItem } from "@/design";
 import { ContextMenu, Icon } from "@/design";
+import { activePlayer } from "../video/player";
 import { BLOCK_COMMANDS } from "./block-commands";
+import type { ImageLayout } from "./extensions/image-layout";
+import { imageLayout, titleForLayout } from "./extensions/image-layout";
+import { OPEN_IMAGE_EVENT } from "./extensions/note-image";
 
 interface HoveredBlock {
   /** Document position right before the top-level block. */
@@ -41,6 +50,54 @@ function blockAt(
   return found === null ? null : { el, pos: found };
 }
 
+/** Layout and viewing options for a picture or capture at `pos`. */
+function imageMenu(editor: Editor, pos: number): MenuItem[] {
+  const node = editor.state.doc.nodeAt(pos);
+  if (!node) {
+    return [];
+  }
+  const alt = (node.attrs.alt as string | null) ?? null;
+  const current = imageLayout(alt, (node.attrs.title as string | null) ?? null);
+  const seconds = alt ? parseTime(alt) : null;
+  const setLayout = (layout: ImageLayout) =>
+    editor
+      .chain()
+      .focus()
+      .setNodeSelection(pos)
+      .updateAttributes("image", { title: titleForLayout(layout, alt) })
+      .run();
+  const items: MenuItem[] = [
+    {
+      label: "Small, text beside",
+      icon: Image01Icon,
+      checked: current === "small",
+      onSelect: () => setLayout("small"),
+    },
+    {
+      label: "Full width",
+      icon: ArrowExpandIcon,
+      checked: current === "full",
+      onSelect: () => setLayout("full"),
+    },
+    "separator",
+    {
+      label: "Open full size",
+      icon: ViewIcon,
+      onSelect: () =>
+        editor.view.nodeDOM(pos)?.dispatchEvent(new Event(OPEN_IMAGE_EVENT)),
+    },
+  ];
+  if (seconds !== null) {
+    items.push({
+      label: `Play from ${alt}`,
+      icon: PlayIcon,
+      disabled: activePlayer() === null,
+      onSelect: () => activePlayer()?.seek(seconds),
+    });
+  }
+  return items;
+}
+
 /**
  * Notion-style block handle: hover a block to get "+" (add a block below and
  * open the slash menu) and a grip (drag to reorder, click for block actions).
@@ -56,7 +113,9 @@ export function BlockHandle({ editor }: { editor: Editor }) {
 
   useEffect(() => {
     const { view } = editor;
-    const container = view.dom.parentElement;
+    // The editor's wrapper holds both the text and this handle, so moving the
+    // mouse from a block over to its handle doesn't count as leaving.
+    const container = view.dom.parentElement?.parentElement;
     if (!container) {
       return;
     }
@@ -140,6 +199,25 @@ export function BlockHandle({ editor }: { editor: Editor }) {
       return [];
     }
     const end = pos + node.nodeSize;
+    const common: MenuItem[] = [
+      {
+        label: "Duplicate",
+        icon: Copy01Icon,
+        shortcut: "Ctrl D",
+        onSelect: () =>
+          editor.chain().focus().insertContentAt(end, node.toJSON()).run(),
+      },
+      {
+        label: "Delete",
+        icon: Delete02Icon,
+        danger: true,
+        onSelect: () =>
+          editor.chain().focus().deleteRange({ from: pos, to: end }).run(),
+      },
+    ];
+    if (node.type.name === "image") {
+      return [...imageMenu(editor, pos), "separator", ...common];
+    }
     const turnInto: MenuItem[] = BLOCK_COMMANDS.filter(
       (cmd) => !cmd.insertOnly
     ).map((cmd) => ({
@@ -161,30 +239,13 @@ export function BlockHandle({ editor }: { editor: Editor }) {
           )
           .run(),
     }));
-    return [
-      ...turnInto,
-      "separator",
-      {
-        label: "Duplicate",
-        icon: Copy01Icon,
-        shortcut: "Ctrl D",
-        onSelect: () =>
-          editor.chain().focus().insertContentAt(end, node.toJSON()).run(),
-      },
-      {
-        label: "Delete",
-        icon: Delete02Icon,
-        danger: true,
-        onSelect: () =>
-          editor.chain().focus().deleteRange({ from: pos, to: end }).run(),
-      },
-    ];
+    return [...turnInto, "separator", ...common];
   };
 
   return (
     <>
       <div
-        className="text-faint absolute left-[-58px] z-10 flex items-center gap-0.5"
+        className="text-faint absolute left-[-58px] z-10 flex items-center gap-0.5 pr-2.5"
         ref={handleRef}
         style={{ top: block.top }}
       >

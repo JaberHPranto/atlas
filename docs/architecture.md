@@ -74,6 +74,9 @@ Everything a video note adds is plain Markdown:
 
 - a timestamp: `[12:34](https://www.youtube.com/watch?v=ID&t=754s)`
 - a capture: `![12:34](../_attachments/Note/Note 12-34.png)` (path relative to the note)
+- a picture's layout, only when it isn't the default: `![12:34](…png "full width")`.
+  Captures default to small (beside the next paragraph when the column has room),
+  other pictures to full width.
 
 Transcripts come from yt-dlp (Atlas's data folder, else `PATH`) and are cached in the
 index database's `transcripts` table, which index rebuilds leave alone.

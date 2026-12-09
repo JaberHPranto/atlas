@@ -2,8 +2,11 @@ import { useNavigate } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import { flushPendingSaves } from "@/core/vault/pending-saves";
 import { useRenameEntry } from "@/core/vault/queries";
+import { cx } from "@/design";
 
 interface NoteTitleProps {
+  /** Smaller, for the narrow note column beside a video. */
+  compact?: boolean;
   path: string;
   title: string;
 }
@@ -13,7 +16,7 @@ interface NoteTitleProps {
  * file and its frontmatter title together, then follows the note to its new path.
  * Enter or Arrow Down at the end moves into the body.
  */
-export function NoteTitle({ path, title }: NoteTitleProps) {
+export function NoteTitle({ path, title, compact = false }: NoteTitleProps) {
   const navigate = useNavigate();
   const rename = useRenameEntry();
   const [value, setValue] = useState(title);
@@ -58,7 +61,12 @@ export function NoteTitle({ path, title }: NoteTitleProps) {
       <textarea
         aria-invalid={Boolean(error)}
         aria-label="Note title"
-        className="font-display text-text placeholder:text-faint block w-full resize-none overflow-hidden bg-transparent text-[40px] leading-[48px] font-semibold tracking-[-0.03em] outline-none"
+        className={cx(
+          "font-display text-text placeholder:text-faint block w-full resize-none overflow-hidden bg-transparent font-semibold outline-none",
+          compact
+            ? "text-[30px] leading-[37px] tracking-[-0.02em]"
+            : "text-[40px] leading-[48px] tracking-[-0.03em]"
+        )}
         onBlur={commit}
         onChange={(e) => {
           setValue(e.target.value);
