@@ -62,3 +62,39 @@ export function useCreateNote() {
     onSuccess: () => client.invalidateQueries({ queryKey: vaultKeys.all }),
   });
 }
+
+/**
+ * Shared by every structural change: the tree, lists and search all move with
+ * it. Open notes are left alone: their editor owns the text, and refetching a
+ * note at a path that no longer exists would only fail and retry.
+ */
+function useVaultMutation<A, R>(fn: (args: A) => Promise<R>) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: fn,
+    onSuccess: () => {
+      client.invalidateQueries({
+        queryKey: vaultKeys.all,
+        predicate: (query) => query.queryKey[1] !== "note",
+      });
+    },
+  });
+}
+
+export const useCreateFolder = () =>
+  useVaultMutation((input: { parent: string; name: string }) =>
+    vault.createFolder(input.parent, input.name)
+  );
+
+export const useRenameEntry = () =>
+  useVaultMutation((input: { path: string; newName: string }) =>
+    vault.rename(input.path, input.newName)
+  );
+
+export const useMoveEntry = () =>
+  useVaultMutation((input: { path: string; toFolder: string }) =>
+    vault.move(input.path, input.toFolder)
+  );
+
+export const useTrashEntry = () =>
+  useVaultMutation((path: string) => vault.trash(path));

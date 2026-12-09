@@ -1,5 +1,7 @@
 export { Button, IconButton } from "./components/button";
+export { ConfirmDialog } from "./components/confirm-dialog";
 export { Icon } from "./components/icon";
+export { ContextMenu, type MenuItem } from "./components/menu";
 export { Panel } from "./components/panel";
 export { Dot, Kbd, Pill, type Tone } from "./components/pill";
 export { cx } from "./cx";

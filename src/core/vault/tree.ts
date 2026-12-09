@@ -1,0 +1,81 @@
+import type { TreeNode } from "@/core/platform";
+
+/** One visible row of the explorer, in display order. */
+export interface TreeRow {
+  depth: number;
+  node: TreeNode;
+  /** Path of the containing folder ("" for the vault root). */
+  parent: string;
+}
+
+/** The rows a user can see: every folder's children appear only when it's expanded. */
+export function visibleRows(
+  tree: TreeNode[],
+  expanded: ReadonlySet<string>
+): TreeRow[] {
+  const rows: TreeRow[] = [];
+  const walk = (nodes: TreeNode[], depth: number, parent: string) => {
+    for (const node of nodes) {
+      rows.push({ node, depth, parent });
+      if (node.type === "folder" && expanded.has(node.path)) {
+        walk(node.children, depth + 1, node.path);
+      }
+    }
+  };
+  walk(tree, 0, "");
+  return rows;
+}
+
+export const parentOf = (path: string) =>
+  path.split("/").slice(0, -1).join("/");
+
+/** True if `path` is `ancestor` itself or lives anywhere inside it. */
+export const isWithin = (path: string, ancestor: string) =>
+  ancestor !== "" && (path === ancestor || path.startsWith(`${ancestor}/`));
+
+/** Every folder that must be open for `path` to be visible. */
+export function ancestorsOf(path: string): string[] {
+  const parts = path.split("/").slice(0, -1);
+  return parts.map((_, i) => parts.slice(0, i + 1).join("/"));
+}
+
+/** Where a new note or folder goes: into a selected folder, or next to a selected note. */
+export function targetFolder(selected: TreeNode | undefined): string {
+  if (!selected) {
+    return "";
+  }
+  return selected.type === "folder" ? selected.path : parentOf(selected.path);
+}
+
+/** A drag can drop into a folder unless that is a no-op or would put a folder inside itself. */
+export function canDrop(dragged: string, folder: string): boolean {
+  if (dragged === "" || parentOf(dragged) === folder) {
+    return false;
+  }
+  return !isWithin(folder, dragged);
+}
+
+/** After `from` became `to`, the matching path for anything at or under `from`. */
+export function remap(path: string, from: string, to: string): string {
+  if (path === from) {
+    return to;
+  }
+  return path.startsWith(`${from}/`) ? to + path.slice(from.length) : path;
+}
+
+/** Display name for a row: note titles without `.md`, folder names as they are. */
+export const labelOf = (node: TreeNode) =>
+  node.type === "note" ? node.title : node.name;
+
+/** Finds a node by path anywhere in the tree. */
+export function findNode(tree: TreeNode[], path: string): TreeNode | undefined {
+  for (const node of tree) {
+    if (node.path === path) {
+      return node;
+    }
+    if (node.type === "folder" && isWithin(path, node.path)) {
+      return findNode(node.children, path);
+    }
+  }
+  return undefined;
+}
