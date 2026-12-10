@@ -4,6 +4,7 @@ export { Icon } from "./components/icon";
 export { ContextMenu, type MenuItem } from "./components/menu";
 export { Panel } from "./components/panel";
 export { Dot, Kbd, Pill, type Tone } from "./components/pill";
+export { SaveIndicator } from "./components/save-indicator";
 export { cx } from "./cx";
 export { HandNote } from "./paper/hand-note";
 export { IndexCard } from "./paper/index-card";

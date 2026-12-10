@@ -1,5 +1,6 @@
 import {
   ArrowRight01Icon,
+  CanvasIcon,
   Folder01Icon,
   FolderOpenIcon,
   Note01Icon,
@@ -36,7 +37,7 @@ export function TreeRow(props: TreeRowProps) {
   const { node, depth, expanded, selected, active, dropTarget, tone, editor } =
     props;
   const isFolder = node.type === "folder";
-  let icon = Note01Icon;
+  let icon = node.type === "board" ? CanvasIcon : Note01Icon;
   if (isFolder) {
     icon = expanded ? FolderOpenIcon : Folder01Icon;
   }
@@ -89,14 +90,20 @@ export function TreeRow(props: TreeRowProps) {
   );
 }
 
-/** The inline row shown while creating a note or folder. */
+const NEW_ENTRY_ICONS = {
+  folder: Folder01Icon,
+  note: Note01Icon,
+  board: CanvasIcon,
+};
+
+/** The inline row shown while creating a note, folder or board. */
 export function NewEntryRow({
   depth,
-  folder,
+  kind,
   children,
 }: {
   depth: number;
-  folder: boolean;
+  kind: keyof typeof NEW_ENTRY_ICONS;
   children: ReactNode;
 }) {
   return (
@@ -106,7 +113,7 @@ export function NewEntryRow({
     >
       <span className="w-3.5 shrink-0" />
       <span className="text-muted mt-[5px] shrink-0">
-        <Icon icon={folder ? Folder01Icon : Note01Icon} size={15} />
+        <Icon icon={NEW_ENTRY_ICONS[kind]} size={15} />
       </span>
       {children}
     </div>

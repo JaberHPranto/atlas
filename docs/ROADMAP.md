@@ -33,8 +33,9 @@ and decisions live in the SRS doc; this file tracks build order.
 
 ## M3 · Whiteboard (R7, R12 rendering, R16)
 
-- [ ] Excalidraw boards (standalone and embedded), themed to Atlas
-- [ ] Export a board or selection as PNG into a note
+- [x] Excalidraw boards (standalone and embedded), themed to Atlas
+- [x] Export a board as PNG; add a board to a note as its picture
+- [ ] Sketch beside the note while studying a video (Video / Board switch)
 - [ ] Mermaid blocks in the editor; static wireframe shape library
 
 ## M4 · AI and capture (R10–R13, R17)

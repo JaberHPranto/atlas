@@ -5,10 +5,11 @@ import type { NodeViewProps } from "@tiptap/react";
 import { NodeViewWrapper, ReactNodeViewRenderer } from "@tiptap/react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { vault } from "@/core/platform";
-import { resolveNoteRelative } from "@/core/vault/paths";
+import { boardOfPicture, resolveNoteRelative } from "@/core/vault/paths";
 import { useVaultInfo } from "@/core/vault/queries";
 import { cx, Icon } from "@/design";
 import { activePlayer } from "../../video/player";
+import { BoardPicture } from "./board-picture";
 import type { CaptureAlt } from "./image-layout";
 import { captureAlt, imageLayout, readCaptureAlt } from "./image-layout";
 
@@ -120,8 +121,11 @@ function NoteImageView({
   ).noteContext;
   const url = useImageUrl(storage?.path ?? "", src);
   const layout = imageLayout(alt, title);
+  // A board's picture (`….excalidraw.svg`) shows as a board block.
+  const inVault = resolveNoteRelative(storage?.path ?? "", src);
+  const board = inVault ? boardOfPicture(inVault) : null;
   // A capture's alt text starts with its time: the play button seeks there.
-  const capture = readCaptureAlt(alt);
+  const capture = board ? null : readCaptureAlt(alt);
   const wrapper = useRef<HTMLDivElement>(null);
   const viewer = useRef<HTMLDialogElement>(null);
 
@@ -163,6 +167,22 @@ function NoteImageView({
     <img alt={alt ?? ""} draggable={false} loading="lazy" src={url} />
   );
 
+  // A small picture opens full size on click; a full-width one is just shown.
+  const media =
+    layout === "small" ? (
+      <button
+        aria-label={`Open ${capture ? `the capture at ${capture.time}` : "the picture"} full size`}
+        className="note-image-open"
+        contentEditable={false}
+        onClick={() => viewer.current?.showModal()}
+        type="button"
+      >
+        {picture}
+      </button>
+    ) : (
+      <div className="note-image-frame">{picture}</div>
+    );
+
   return (
     <NodeViewWrapper
       className="note-image"
@@ -174,23 +194,12 @@ function NoteImageView({
         className={cx(
           "note-image-card",
           selected && "note-image-selected",
-          !capture && "note-image-plain"
+          !(capture || board) && "note-image-plain"
         )}
       >
         {capture && layout === "small" ? <Paperclip /> : null}
-        {layout === "small" ? (
-          <button
-            aria-label={`Open ${capture ? `the capture at ${capture.time}` : "the picture"} full size`}
-            className="note-image-open"
-            contentEditable={false}
-            onClick={() => viewer.current?.showModal()}
-            type="button"
-          >
-            {picture}
-          </button>
-        ) : (
-          <div className="note-image-frame">{picture}</div>
-        )}
+        {board ? <BoardPicture board={board} title={alt ?? "Board"} /> : null}
+        {board === null ? media : null}
         {capture ? (
           <CaptureCaption
             capture={capture}

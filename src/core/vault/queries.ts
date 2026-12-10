@@ -6,6 +6,8 @@ import type { Box } from "@/core/video/tab-capture";
 import { grabTabRegion } from "@/core/video/tab-capture";
 import { videoId } from "@/core/video/youtube";
 import { linkKey } from "./links";
+import { srcFromNote } from "./paths";
+import { flushPendingSaves } from "./pending-saves";
 
 /** Query keys live in one place so invalidation stays consistent. */
 const vaultKeys = {
@@ -119,6 +121,48 @@ export const useCreateFolder = () =>
   useVaultMutation((input: { parent: string; name: string }) =>
     vault.createFolder(input.parent, input.name)
   );
+
+export const useCreateBoard = () =>
+  useVaultMutation((input: { folder: string; title: string }) =>
+    vault.createBoard(input.folder, input.title)
+  );
+
+/**
+ * A board's scene, read once when the board opens. Kept outside the vault's
+ * keys, so vault changes never refetch it under the person drawing.
+ */
+export const useBoardScene = (path: string) =>
+  useQuery({
+    queryKey: ["board", path],
+    queryFn: () => vault.readBoard(path),
+    staleTime: Number.POSITIVE_INFINITY,
+    gcTime: 0,
+    refetchOnWindowFocus: false,
+    retry: false,
+  });
+
+/**
+ * Adds a board's picture at the end of a note (where "Add to a note" puts it).
+ * Waits for any unsaved typing in that note first, so nothing is lost.
+ */
+export function useAddBoardToNote() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: async (input: {
+      notePath: string;
+      boardPath: string;
+      title: string;
+    }) => {
+      await flushPendingSaves();
+      const note = await vault.read(input.notePath);
+      const src = srcFromNote(input.notePath, `${input.boardPath}.svg`);
+      const body = `${note.body.trimEnd()}\n\n![${input.title}](${src})\n`;
+      return vault.save(input.notePath, body);
+    },
+    onSuccess: (_summary, input) =>
+      client.invalidateQueries({ queryKey: vaultKeys.note(input.notePath) }),
+  });
+}
 
 export const useRenameEntry = () =>
   useVaultMutation((input: { path: string; newName: string }) =>

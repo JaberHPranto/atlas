@@ -1,4 +1,5 @@
 import {
+  CanvasIcon,
   CheckListIcon,
   CodeIcon,
   Heading01Icon,
@@ -14,6 +15,7 @@ import {
 } from "@hugeicons/core-free-icons";
 import type { IconSvgElement } from "@hugeicons/react";
 import type { ChainedCommands, Editor, Range } from "@tiptap/core";
+import { startNoteBoard } from "./extensions/note-board";
 
 export interface BlockCommand {
   /** Applies the block type to the current selection, after `chain` deleted the typed "/query". */
@@ -119,6 +121,19 @@ export const BLOCK_COMMANDS: BlockCommand[] = [
     icon: Table01Icon,
     keywords: ["grid", "columns", "rows", "compare"],
     apply: (c) => c.insertTable({ rows: 3, cols: 3, withHeaderRow: true }),
+    insertOnly: true,
+  },
+  {
+    id: "board",
+    title: "Board",
+    description: "Sketch on a whiteboard, shown here as a picture",
+    icon: CanvasIcon,
+    keywords: ["whiteboard", "draw", "sketch", "diagram", "excalidraw"],
+    apply: (c) =>
+      c.command(({ editor }) => {
+        startNoteBoard(editor).catch(() => undefined);
+        return true;
+      }),
     insertOnly: true,
   },
   {

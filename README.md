@@ -43,6 +43,10 @@ menu shortcut. Run it again after `git pull` to update.
 `atlas` starts the server if it isn't running and opens a window; running it again opens
 another window. The server stops a minute after the last window closes.
 
+Boards (whiteboards) are Excalidraw drawings saved in your vault next to your notes.
+Make one from the library or the home page, or type `/board` in a note to sketch right
+there; **Add to a note** puts a library board into any note.
+
 The first `Alt S` capture asks to share Atlas's tab: pick it, and later captures are
 instant until you leave the video.
 

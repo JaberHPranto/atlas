@@ -1,17 +1,15 @@
-import { CheckmarkCircle01Icon, Clock01Icon } from "@hugeicons/core-free-icons";
 import { Link } from "@tanstack/react-router";
 import type { Editor as TiptapEditor } from "@tiptap/core";
 import { useState } from "react";
 import { useUiPref } from "@/core/ui/prefs";
 import { useNote, useSaveNote } from "@/core/vault/queries";
+import { useAutosave } from "@/core/vault/use-autosave";
 import { videoId } from "@/core/video/youtube";
-import { Icon, PencilLine } from "@/design";
+import { PencilLine, SaveIndicator } from "@/design";
 import { Backlinks } from "./backlinks";
 import { Editor } from "./editor/editor";
 import { NoteMeta } from "./note-meta";
 import { NoteTitle } from "./note-title";
-import type { SaveStatus } from "./use-autosave";
-import { useAutosave } from "./use-autosave";
 import { VideoPane } from "./video/video-pane";
 
 export function NoteView({ path }: { path: string }) {
@@ -99,33 +97,5 @@ export function NoteView({ path }: { path: string }) {
         </div>
       </div>
     </div>
-  );
-}
-
-function SaveIndicator({ status }: { status: SaveStatus }) {
-  if (status === "idle") {
-    return null;
-  }
-  const label = {
-    pending: "Editing…",
-    saving: "Saving…",
-    saved: "Saved",
-    error: "Couldn't save. Retrying when you type again.",
-  }[status];
-  return (
-    <span
-      aria-live="polite"
-      className={
-        status === "error"
-          ? "text-coral flex items-center gap-1.5 text-xs"
-          : "text-faint flex items-center gap-1.5 text-xs"
-      }
-    >
-      <Icon
-        icon={status === "saved" ? CheckmarkCircle01Icon : Clock01Icon}
-        size={14}
-      />
-      {label}
-    </span>
   );
 }

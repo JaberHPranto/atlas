@@ -1,4 +1,5 @@
 import {
+  CanvasIcon,
   CenterFocusIcon,
   FolderAddIcon,
   Home01Icon,
@@ -92,6 +93,16 @@ export function CommandPalette({ open, onClose }: CommandPaletteProps) {
       run: () => {
         setZen(false);
         requestAnimationFrame(() => requestNewEntry("new-folder"));
+      },
+    },
+    {
+      id: "new-board",
+      title: "New board",
+      icon: CanvasIcon,
+      keywords: ["whiteboard", "draw", "sketch", "diagram", "excalidraw"],
+      run: () => {
+        setZen(false);
+        requestAnimationFrame(() => requestNewEntry("new-board"));
       },
     },
     {

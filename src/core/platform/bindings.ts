@@ -91,9 +91,9 @@ export type Transcript = { videoId: string;
 language: string; segments: Segment[] }
 
 /**
- * One entry of the library tree: a folder with children, or a note.
+ * One entry of the library tree: a folder with children, a note or a board.
  */
-export type TreeNode = { type: "folder"; name: string; path: string; children: TreeNode[] } | { type: "note"; name: string; path: string; title: string; kind: NoteKind }
+export type TreeNode = { type: "folder"; name: string; path: string; children: TreeNode[] } | { type: "note"; name: string; path: string; title: string; kind: NoteKind } | { type: "board"; name: string; path: string; title: string }
 
 /**
  * Sent to the UI after files changed outside Atlas.

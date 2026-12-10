@@ -34,3 +34,24 @@ export function resolveNoteRelative(
   }
   return parts.length > 0 ? parts.join("/") : null;
 }
+
+/**
+ * The `src` a note at `notePath` uses for the vault file at `vaultPath`:
+ * relative to the note's folder and URL-encoded, as Markdown apps expect.
+ * The inverse of `resolveNoteRelative`.
+ */
+export function srcFromNote(notePath: string, vaultPath: string): string {
+  const depth = notePath.split("/").length - 1;
+  // encodeURI leaves # and ? alone, but in a link they'd end the path.
+  const encoded = encodeURI(vaultPath)
+    .replaceAll("#", "%23")
+    .replaceAll("?", "%3F");
+  return `${"../".repeat(depth)}${encoded}`;
+}
+
+/** The board a picture belongs to, if `vaultPath` is a board's picture. */
+export function boardOfPicture(vaultPath: string): string | null {
+  return vaultPath.endsWith(".excalidraw.svg")
+    ? vaultPath.slice(0, -".svg".length)
+    : null;
+}

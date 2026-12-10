@@ -1,13 +1,15 @@
 /**
  * App-wide UI requests between pieces that aren't parent and child: the home
  * page opens the command palette, the palette asks the library for an inline
- * "new note" row. Plain DOM events, so no feature imports another.
+ * "new note" row, a board asks for a note picker. Plain DOM events, so no feature imports another.
  */
 const NEW_ENTRY = "atlas:new-entry";
 const OPEN_PALETTE = "atlas:open-palette";
 const STUDY_VIDEO = "atlas:study-video";
+const EDIT_BOARD = "atlas:edit-board";
+const BOARD_SAVED = "atlas:board-saved";
 
-export type NewEntryKind = "new-note" | "new-folder";
+export type NewEntryKind = "new-note" | "new-folder" | "new-board";
 
 export function requestNewEntry(kind: NewEntryKind) {
   window.dispatchEvent(
@@ -39,4 +41,28 @@ export function requestStudyVideo() {
 export function onStudyVideoRequest(handler: () => void) {
   window.addEventListener(STUDY_VIDEO, handler);
   return () => window.removeEventListener(STUDY_VIDEO, handler);
+}
+
+/** Opens the board at `path` over the page (a board shown in a note). */
+export function requestBoardEditor(path: string) {
+  window.dispatchEvent(new CustomEvent<string>(EDIT_BOARD, { detail: path }));
+}
+
+export function onBoardEditorRequest(handler: (path: string) => void) {
+  const listener = (event: Event) =>
+    handler((event as CustomEvent<string>).detail);
+  window.addEventListener(EDIT_BOARD, listener);
+  return () => window.removeEventListener(EDIT_BOARD, listener);
+}
+
+/** Tells pictures of the board at `path` (in notes) to reload. */
+export function announceBoardSaved(path: string) {
+  window.dispatchEvent(new CustomEvent<string>(BOARD_SAVED, { detail: path }));
+}
+
+export function onBoardSaved(handler: (path: string) => void) {
+  const listener = (event: Event) =>
+    handler((event as CustomEvent<string>).detail);
+  window.addEventListener(BOARD_SAVED, listener);
+  return () => window.removeEventListener(BOARD_SAVED, listener);
 }

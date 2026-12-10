@@ -3,6 +3,8 @@ import {
   createRoute,
   createRouter,
 } from "@tanstack/react-router";
+import { BoardEditorDialog } from "@/features/board/board-editor-dialog";
+import { BoardView } from "@/features/board/board-view";
 import { HomeView } from "@/features/home/home-view";
 import { NoteView } from "@/features/note/note-view";
 import { StudyVideoDialog } from "@/features/note/study-video-dialog";
@@ -16,6 +18,7 @@ const rootRoute = createRootRoute({
       <>
         <AppShell />
         <StudyVideoDialog />
+        <BoardEditorDialog />
       </>
     );
   },
@@ -37,13 +40,28 @@ const noteRoute = createRoute({
   },
 });
 
+/** `/board/Sketches/Message flow.excalidraw`: a board on its own page. */
+const boardRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/board/$",
+  component: function BoardRoute() {
+    const { _splat } = boardRoute.useParams();
+    return <BoardView key={_splat} path={_splat ?? ""} />;
+  },
+});
+
 const settingsRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/settings",
   component: SettingsView,
 });
 
-const routeTree = rootRoute.addChildren([homeRoute, noteRoute, settingsRoute]);
+const routeTree = rootRoute.addChildren([
+  homeRoute,
+  noteRoute,
+  boardRoute,
+  settingsRoute,
+]);
 
 export const router = createRouter({ routeTree, defaultPreload: false });
 

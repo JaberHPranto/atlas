@@ -440,3 +440,49 @@
     margin: 0 0 32px;
   }
 }
+
+/* A board shown in a note: its picture on a dotted ground, then a caption
+   bar with Edit board. The picture is drawn light; in the dark theme it's
+   darkened with the same filter Excalidraw uses, so it matches the board. */
+.atlas-prose .note-board-picture {
+  display: grid;
+  place-items: center;
+  min-height: 160px;
+  padding: 16px;
+  background-color: var(--window);
+  background-image: radial-gradient(circle, var(--line) 1px, transparent 1.4px);
+  background-size: 20px 20px;
+  border-radius: 8px;
+}
+.atlas-prose .note-image-card:not(.note-image-plain) .note-board-picture img {
+  max-height: 420px;
+  object-fit: contain;
+}
+[data-theme="dark"]
+  .atlas-prose
+  .note-image-card:not(.note-image-plain)
+  .note-board-picture
+  img {
+  filter: invert(93%) hue-rotate(180deg);
+}
+.atlas-prose .note-board-empty {
+  font-size: 13px;
+  color: var(--text-faint);
+}
+.atlas-prose .note-board-title {
+  font-weight: 500;
+  color: var(--text);
+}
+.atlas-prose .note-board-edit {
+  height: 26px;
+  padding: 0 12px;
+  font: 500 12.5px / 1 var(--font-body);
+  color: var(--text);
+  cursor: pointer;
+  background: transparent;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+}
+.atlas-prose .note-board-edit:hover {
+  background: var(--hover);
+}

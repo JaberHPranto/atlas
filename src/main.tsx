@@ -6,6 +6,10 @@ import { applyTheme } from "@/core/ui/prefs";
 
 applyTheme();
 
+// Excalidraw (boards) reads this when it loads: its fonts are served by Atlas
+// itself (vite.config.ts), never fetched from a CDN.
+window.EXCALIDRAW_ASSET_PATH = "/excalidraw/";
+
 const root = document.querySelector("#root");
 if (!root) {
   throw new Error("Atlas: #root element missing from index.html");

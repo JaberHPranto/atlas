@@ -259,6 +259,27 @@ impl Core {
         Ok(info)
     }
 
+    /// Creates an empty board in `folder` ("" for the root); returns its path.
+    pub fn board_create(&self, folder: &str, title: &str) -> Result<String> {
+        self.with_vault(|v| v.create_board(folder, title))
+    }
+
+    /// Creates an empty board that belongs to the note at `note_path`; returns
+    /// its path and the Markdown `src` of its picture.
+    pub fn note_board_create(&self, note_path: &str, title: &str) -> Result<Capture> {
+        self.with_vault(|v| v.create_note_board(note_path, title))
+    }
+
+    /// A board's scene (Excalidraw JSON).
+    pub fn board_read(&self, path: &str) -> Result<String> {
+        self.with_vault(|v| v.read_board(path))
+    }
+
+    /// Saves a board's scene and, when given, the SVG picture notes show.
+    pub fn board_save(&self, path: &str, scene: &str, preview: Option<&str>) -> Result<()> {
+        self.with_vault(|v| v.save_board(path, scene, preview))
+    }
+
     /// Recognises a YouTube link and looks up the video's title and channel.
     pub async fn video_lookup(&self, url: &str) -> Result<crate::youtube::VideoInfo> {
         if url.len() > 2_000 {

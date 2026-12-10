@@ -1,0 +1,25 @@
+/* Excalidraw dressed as Atlas: our fonts, aqua for selection and active
+   tools, our panel surfaces. The drawing itself keeps Excalidraw's look. */
+.atlas-board .excalidraw {
+  --ui-font: var(--font-body);
+  --color-primary: var(--aqua);
+  --color-primary-darker: color-mix(in srgb, var(--aqua) 85%, black);
+  --color-primary-darkest: color-mix(in srgb, var(--aqua) 70%, black);
+  --color-primary-light: var(--soft-aqua);
+  --color-primary-hover: color-mix(in srgb, var(--aqua) 90%, black);
+  --color-surface-primary-container: var(--soft-aqua);
+  --color-on-primary-container: var(--on-soft-aqua);
+  --island-bg-color: var(--panel);
+  --popup-bg-color: var(--panel);
+  --border-radius-lg: 0.75rem;
+}
+.atlas-board .excalidraw.theme--dark {
+  --island-bg-color: var(--panel);
+  --popup-bg-color: var(--raised);
+  --default-border-color: var(--line);
+}
+/* Pill-shaped islands, like Atlas's floating bars. */
+.atlas-board .excalidraw .App-toolbar .Island,
+.atlas-board .excalidraw .App-toolbar-content {
+  border-radius: 999px;
+}

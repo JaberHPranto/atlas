@@ -62,9 +62,13 @@ export function remap(path: string, from: string, to: string): string {
   return path.startsWith(`${from}/`) ? to + path.slice(from.length) : path;
 }
 
-/** Display name for a row: note titles without `.md`, folder names as they are. */
+/** Display name for a row: note and board titles without extensions, folder names as they are. */
 export const labelOf = (node: TreeNode) =>
-  node.type === "note" ? node.title : node.name;
+  node.type === "folder" ? node.name : node.title;
+
+/** The app route that opens a note or board. */
+export const routeOf = (node: { path: string }) =>
+  node.path.endsWith(".excalidraw") ? "/board/$" : "/note/$";
 
 /** Finds a node by path anywhere in the tree. */
 export function findNode(tree: TreeNode[], path: string): TreeNode | undefined {
@@ -77,4 +81,14 @@ export function findNode(tree: TreeNode[], path: string): TreeNode | undefined {
     }
   }
   return undefined;
+}
+
+/** Every note in the tree, depth first, for pickers. */
+export function notesIn(nodes: TreeNode[]): { path: string; title: string }[] {
+  return nodes.flatMap((node) => {
+    if (node.type === "folder") {
+      return notesIn(node.children);
+    }
+    return node.type === "note" ? [{ path: node.path, title: node.title }] : [];
+  });
 }

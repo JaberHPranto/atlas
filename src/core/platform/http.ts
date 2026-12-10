@@ -55,6 +55,13 @@ export const httpVault: VaultApi = {
   rename: (path, newName) => call("entry_rename", { path, newName }),
   move: (path, toFolder) => call("entry_move", { path, toFolder }),
   backlinks: (path) => call("note_backlinks", { path }),
+  createBoard: (folder, title) => call("board_create", { folder, title }),
+  createNoteBoard: (notePath, title) =>
+    call("note_board_create", { notePath, title }),
+  readBoard: (path) => call("board_read", { path }),
+  saveBoard: async (path, scene, preview) => {
+    await call("board_save", { path, scene, preview });
+  },
   resolveLink: (target) => call("link_resolve", { target }),
   onChange: (listener) => {
     // The browser reconnects by itself; "resync" means changes were missed.

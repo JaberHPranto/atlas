@@ -46,8 +46,15 @@ const IDLE_EXIT: Duration = Duration::from_secs(60);
 /// Big enough for a full-HD frame sent as base64 PNG.
 const MAX_BODY: usize = 48 * 1024 * 1024;
 
+/// Vault files are data, never pages: an SVG opened on its own must not run
+/// scripts with Atlas's origin.
+const FILE_CSP: &str =
+    "sandbox; default-src 'none'; img-src data:; style-src 'unsafe-inline'; font-src data:";
+
 /// The pages the browser loads, carried over from the old desktop app's rules:
-/// YouTube frames and thumbnails, nothing else from the outside.
+/// YouTube frames and thumbnails, nothing else from the outside. No `eval`:
+/// Excalidraw then embeds whole fonts in board pictures instead of subsets,
+/// and its CDN fallback for fonts is blocked (they're served locally).
 const CSP: &str = "default-src 'self'; img-src 'self' data: blob: https://i.ytimg.com; \
     style-src 'self' 'unsafe-inline'; font-src 'self' data:; \
     frame-src https://www.youtube-nocookie.com https://www.youtube.com; connect-src 'self'";
@@ -325,6 +332,23 @@ async fn dispatch(core: &Core, command: &str, args: Value) -> Result<Value> {
         refresh: bool,
     }
     #[derive(Deserialize)]
+    struct NewBoard {
+        folder: String,
+        title: String,
+    }
+    #[derive(Deserialize)]
+    #[serde(rename_all = "camelCase")]
+    struct NoteBoard {
+        note_path: String,
+        title: String,
+    }
+    #[derive(Deserialize)]
+    struct SaveBoard {
+        path: String,
+        scene: String,
+        preview: Option<String>,
+    }
+    #[derive(Deserialize)]
     #[serde(rename_all = "camelCase")]
     struct Frame {
         note_path: String,
@@ -387,6 +411,19 @@ async fn dispatch(core: &Core, command: &str, args: Value) -> Result<Value> {
             let a: Frame = parse(args)?;
             let image = crate::capture::decode_png(&a.png_base64)?;
             to_json(core.capture_save(&a.note_path, &image, a.seconds)?)
+        }
+        "board_create" => {
+            let a: NewBoard = parse(args)?;
+            to_json(core.board_create(&a.folder, &a.title)?)
+        }
+        "note_board_create" => {
+            let a: NoteBoard = parse(args)?;
+            to_json(core.note_board_create(&a.note_path, &a.title)?)
+        }
+        "board_read" => to_json(core.board_read(&parse::<PathArg>(args)?.path)?),
+        "board_save" => {
+            let a: SaveBoard = parse(args)?;
+            to_json(core.board_save(&a.path, &a.scene, a.preview.as_deref())?)
         }
         _ => Err(AppError::NotFound(format!("command {command}"))),
     }
@@ -459,6 +496,7 @@ async fn file(State(server): State<Arc<Server>>, Query(query): Query<FileQuery>)
                     (header::CONTENT_TYPE, mime.essence_str().to_owned()),
                     (header::CACHE_CONTROL, "no-cache".to_owned()),
                     (header::X_CONTENT_TYPE_OPTIONS, "nosniff".to_owned()),
+                    (header::CONTENT_SECURITY_POLICY, FILE_CSP.to_owned()),
                 ],
                 bytes,
             )
@@ -645,6 +683,51 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn boards_round_trip_through_the_api() {
+        let tmp = tempfile::tempdir().unwrap();
+        let (app, core) = app(tmp.path());
+        let send = |uri: &str, json: String| {
+            request("POST", uri)
+                .header(header::COOKIE, "atlas_session=secret")
+                .body(Body::from(json))
+                .unwrap()
+        };
+        let res = app
+            .clone()
+            .oneshot(send(
+                "/api/board_create",
+                r#"{"folder":"","title":"Flow"}"#.into(),
+            ))
+            .await
+            .unwrap();
+        assert_eq!(body(res).await, r#""Flow.excalidraw""#);
+        let save = serde_json::json!({
+            "path": "Flow.excalidraw",
+            "scene": r#"{"type":"excalidraw","elements":[]}"#,
+            "preview": "<svg></svg>",
+        });
+        let res = app
+            .clone()
+            .oneshot(send("/api/board_save", save.to_string()))
+            .await
+            .unwrap();
+        assert_eq!(res.status(), StatusCode::OK);
+        let res = app
+            .oneshot(send(
+                "/api/board_read",
+                r#"{"path":"Flow.excalidraw"}"#.into(),
+            ))
+            .await
+            .unwrap();
+        assert!(body(res).await.contains("excalidraw"));
+        assert!(core
+            .vault_root()
+            .unwrap()
+            .join("Flow.excalidraw.svg")
+            .is_file());
+    }
+
+    #[tokio::test]
     async fn files_are_served_only_from_inside_the_vault() {
         let tmp = tempfile::tempdir().unwrap();
         let (app, core) = app(tmp.path());
@@ -661,6 +744,10 @@ mod tests {
         let res = app.clone().oneshot(get(&inside)).await.unwrap();
         assert_eq!(res.status(), StatusCode::OK);
         assert_eq!(res.headers()[header::CONTENT_TYPE], "image/png");
+        let csp = res.headers()[header::CONTENT_SECURITY_POLICY]
+            .to_str()
+            .unwrap();
+        assert!(csp.starts_with("sandbox"));
         let res = app.clone().oneshot(get(&outside)).await.unwrap();
         assert_eq!(res.status(), StatusCode::NOT_FOUND);
         let sneaky = core.vault_root().unwrap().join("../secret.txt");

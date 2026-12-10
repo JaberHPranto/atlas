@@ -5,9 +5,9 @@ import { registerPendingSave } from "@/core/vault/pending-saves";
 export type SaveStatus = "idle" | "pending" | "saving" | "saved" | "error";
 
 /**
- * Saves `value` a moment after typing stops, immediately when the note is left
- * (unmount), and on demand before the explorer renames or moves the note, so
- * nothing typed is ever lost.
+ * Saves `value` a moment after typing stops, immediately when the note or
+ * board is left (unmount), and on demand before the explorer renames or moves
+ * it, so nothing typed or drawn is ever lost.
  */
 export function useAutosave(
   save: (value: string) => Promise<unknown>,
@@ -47,5 +47,11 @@ export function useAutosave(
     debounced(value);
   };
 
-  return { status, queue };
+  /** Saves anything waiting now, and resolves when it is on disk. */
+  const flush = async () => {
+    debounced.flush();
+    await inflight.current;
+  };
+
+  return { status, queue, flush };
 }

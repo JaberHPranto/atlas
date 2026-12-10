@@ -1,10 +1,58 @@
-import { readFileSync } from "node:fs";
+import { cpSync, existsSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath, URL } from "node:url";
 import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
+import type { Plugin } from "vite";
 import { defineConfig } from "vitest/config";
+
+/**
+ * Excalidraw draws text with its own fonts. Atlas serves them itself, under
+ * `/excalidraw/fonts/` (board-canvas.tsx sets EXCALIDRAW_ASSET_PATH), so no
+ * CDN is needed. The large CJK font (Xiaolai, 13 MB) is left out; such text
+ * falls back to a system font.
+ */
+const EXCALIDRAW_FONTS = fileURLToPath(
+  new URL(
+    "./node_modules/@excalidraw/excalidraw/dist/prod/fonts",
+    import.meta.url
+  )
+);
+const SKIPPED_FONTS = /[\\/]Xiaolai(?:[\\/]|$)/u;
+
+function excalidrawFonts(): Plugin {
+  return {
+    name: "atlas-excalidraw-fonts",
+    configureServer(server) {
+      server.middlewares.use(
+        "/excalidraw/fonts/",
+        (request, response, next) => {
+          const file = join(
+            EXCALIDRAW_FONTS,
+            decodeURIComponent(request.url ?? "").split("?")[0] ?? ""
+          );
+          if (!(file.startsWith(EXCALIDRAW_FONTS) && existsSync(file))) {
+            next();
+            return;
+          }
+          response.setHeader("Content-Type", "font/woff2");
+          response.end(readFileSync(file));
+        }
+      );
+    },
+    writeBundle(options) {
+      cpSync(
+        EXCALIDRAW_FONTS,
+        join(options.dir ?? "dist", "excalidraw", "fonts"),
+        {
+          recursive: true,
+          filter: (source) => !SKIPPED_FONTS.test(source),
+        }
+      );
+    },
+  };
+}
 
 /** The Atlas server (`atlas serve`), and where it keeps its session token. */
 const ATLAS = "http://127.0.0.1:4317";
@@ -48,7 +96,7 @@ const toAtlas = {
 };
 
 export default defineConfig({
-  plugins: [react(), tailwindcss()],
+  plugins: [react(), tailwindcss(), excalidrawFonts()],
   resolve: {
     alias: { "@": fileURLToPath(new URL("./src", import.meta.url)) },
   },

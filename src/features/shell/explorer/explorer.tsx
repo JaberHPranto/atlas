@@ -1,4 +1,5 @@
 import {
+  CanvasIcon,
   Delete02Icon,
   FolderAddIcon,
   MinusSignSquareIcon,
@@ -9,9 +10,11 @@ import { useNavigate, useParams } from "@tanstack/react-router";
 import type { DragEvent, MouseEvent } from "react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { TreeNode } from "@/core/platform";
+import type { NewEntryKind } from "@/core/ui/requests";
 import { onNewEntryRequest } from "@/core/ui/requests";
 import { flushPendingSaves } from "@/core/vault/pending-saves";
 import {
+  useCreateBoard,
   useCreateFolder,
   useCreateNote,
   useMoveEntry,
@@ -27,6 +30,7 @@ import {
   isWithin,
   labelOf,
   remap,
+  routeOf,
   targetFolder,
   visibleRows,
 } from "@/core/vault/tree";
@@ -41,8 +45,20 @@ const AUTO_EXPAND_MS = 650;
 
 type Editing =
   | { kind: "rename"; path: string }
-  | { kind: "new-note" | "new-folder"; parent: string }
+  | { kind: NewEntryKind; parent: string }
   | null;
+
+const NEW_ENTRY_ROWS = {
+  "new-note": "note",
+  "new-folder": "folder",
+  "new-board": "board",
+} as const;
+
+const NEW_ENTRY_LABELS: Record<NewEntryKind, string> = {
+  "new-note": "New note name",
+  "new-folder": "New folder name",
+  "new-board": "New board name",
+};
 
 /** Keyboard map for the tree, VS Code style. */
 const TREE_KEYS: Record<string, TreeAction | undefined> = {
@@ -107,6 +123,7 @@ export function Explorer() {
 
   const createNote = useCreateNote();
   const createFolder = useCreateFolder();
+  const createBoard = useCreateBoard();
   const renameEntry = useRenameEntry();
   const moveEntry = useMoveEntry();
   const trashEntry = useTrashEntry();
@@ -134,8 +151,9 @@ export function Explorer() {
 
   const selectedNode = findNode(nodes, selected);
 
+  /** Opens a note or a board, whichever `path` is. */
   const openNote = (path: string) =>
-    navigate({ to: "/note/$", params: { _splat: path } });
+    navigate({ to: routeOf({ path }), params: { _splat: path } });
 
   /** After a rename or move, keep selection, open folders and the open note pointing at the new path. */
   const followMove = (from: string, to: string) => {
@@ -154,7 +172,7 @@ export function Explorer() {
   };
 
   const startNew = (
-    kind: "new-note" | "new-folder",
+    kind: NewEntryKind,
     parent = targetFolder(selectedNode)
   ) => {
     if (parent) {
@@ -169,11 +187,22 @@ export function Explorer() {
   };
 
   const commitNew = async (name: string): Promise<string | undefined> => {
-    if (editing?.kind !== "new-note" && editing?.kind !== "new-folder") {
+    if (
+      editing?.kind !== "new-note" &&
+      editing?.kind !== "new-folder" &&
+      editing?.kind !== "new-board"
+    ) {
       return;
     }
     try {
-      if (editing.kind === "new-note") {
+      if (editing.kind === "new-board") {
+        const path = await createBoard.mutateAsync({
+          folder: editing.parent,
+          title: name,
+        });
+        setSelected(path);
+        openNote(path);
+      } else if (editing.kind === "new-note") {
         const note = await createNote.mutateAsync({
           folder: editing.parent,
           title: name,
@@ -422,6 +451,11 @@ export function Explorer() {
         shortcut: "Ctrl ⇧ N",
         onSelect: () => startNew("new-folder", parent),
       },
+      {
+        label: "New board",
+        icon: CanvasIcon,
+        onSelect: () => startNew("new-board", parent),
+      },
     ];
     if (node) {
       items.push(
@@ -447,19 +481,19 @@ export function Explorer() {
   // ---- Render --------------------------------------------------------------
 
   const newEntry =
-    editing?.kind === "new-note" || editing?.kind === "new-folder"
+    editing?.kind === "new-note" ||
+    editing?.kind === "new-folder" ||
+    editing?.kind === "new-board"
       ? editing
       : null;
   const newEntryInput = newEntry ? (
     <NewEntryRow
       depth={newEntry.parent ? newEntry.parent.split("/").length : 0}
-      folder={newEntry.kind === "new-folder"}
+      kind={NEW_ENTRY_ROWS[newEntry.kind]}
     >
       <NameInput
         initial=""
-        label={
-          newEntry.kind === "new-note" ? "New note name" : "New folder name"
-        }
+        label={NEW_ENTRY_LABELS[newEntry.kind]}
         onCancel={() => setEditing(null)}
         onCommit={commitNew}
       />
@@ -483,6 +517,12 @@ export function Explorer() {
           icon={FolderAddIcon}
           label="New folder (Ctrl+Shift+N)"
           onClick={() => startNew("new-folder")}
+        />
+        <IconButton
+          className="size-7"
+          icon={CanvasIcon}
+          label="New board"
+          onClick={() => startNew("new-board")}
         />
         <IconButton
           className="size-7"
@@ -518,7 +558,7 @@ export function Explorer() {
           return (
             <div key={node.path}>
               <TreeRow
-                active={node.type === "note" && node.path === openPath}
+                active={node.type !== "folder" && node.path === openPath}
                 depth={depth}
                 dropTarget={
                   dropTarget !== null &&

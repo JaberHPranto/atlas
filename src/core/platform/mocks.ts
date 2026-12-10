@@ -78,6 +78,7 @@ const MOCK_TRANSCRIPT = [
   "Finally, let's talk about end-to-end encryption and what the server can't see.",
 ].map((text, i) => ({ start: 12 + i * 47, text }));
 
+const BOARD_EXT = ".excalidraw";
 const MOCK_ROOT = "~/Documents/Atlas (browser mock)";
 const nowSecs = () => Math.floor(Date.now() / 1000);
 
@@ -169,7 +170,20 @@ export function createMockVault(): VaultApi {
   }
 
   const getNote = (path: string) => notes.get(path) ?? fail("notFound", path);
-  const exists = (path: string) => notes.has(path) || folders.has(path);
+  /** Boards: path → Excalidraw scene text. Their pictures live in `captures`. */
+  const boards = new Map<string, string>();
+  const exists = (path: string) =>
+    notes.has(path) || folders.has(path) || boards.has(path);
+  const emptyScene = () =>
+    JSON.stringify({ type: "excalidraw", version: 2, elements: [] });
+  const uniqueBoard = (folder: string, title: string) => {
+    const stem = checkedName(title);
+    let path = join(folder, `${stem}.excalidraw`);
+    for (let n = 2; exists(path); n += 1) {
+      path = join(folder, `${stem} ${n}.excalidraw`);
+    }
+    return path;
+  };
 
   const children = (folder: string): TreeNode[] => {
     const subfolders: TreeNode[] = [...folders]
@@ -191,7 +205,19 @@ export function createMockVault(): VaultApi {
         title: n.summary.title,
         kind: n.summary.kind,
       }));
-    return [...subfolders, ...files];
+    const boardFiles: TreeNode[] = [...boards.keys()]
+      .filter((p) => parentOf(p) === folder)
+      .map((p) => ({
+        type: "board",
+        name: baseName(p),
+        path: p,
+        title: baseName(p).replace(BOARD_EXT, ""),
+      }));
+    return [...subfolders, ...files, ...boardFiles].sort((a, b) =>
+      a.type === "folder" || b.type === "folder"
+        ? 0
+        : a.name.localeCompare(b.name)
+    );
   };
 
   /** Re-homes every folder and note under `from` to `to`. */
@@ -370,6 +396,41 @@ export function createMockVault(): VaultApi {
         noteCount: notes.size,
       })),
     tree: () => later(() => children("")),
+    createBoard: (folder, title) =>
+      later(() => {
+        if (folder && !folders.has(folder)) {
+          fail("notFound", folder);
+        }
+        const path = uniqueBoard(folder, title);
+        boards.set(path, emptyScene());
+        return path;
+      }),
+    createNoteBoard: (notePath, title) =>
+      later(() => {
+        const stem = baseName(getNote(notePath).summary.path).replace(
+          MD_EXT,
+          ""
+        );
+        const path = uniqueBoard(`_attachments/${stem}`, title);
+        boards.set(path, emptyScene());
+        const depth = notePath.split("/").length - 1;
+        return { path, src: `${"../".repeat(depth)}${encodeURI(path)}.svg` };
+      }),
+    readBoard: (path) =>
+      later(() => boards.get(path) ?? fail("notFound", path)),
+    saveBoard: (path, scene, preview) =>
+      later(() => {
+        if (!boards.has(path)) {
+          fail("notFound", path);
+        }
+        boards.set(path, scene);
+        if (preview) {
+          captures.set(
+            `${path}.svg`,
+            `data:image/svg+xml;charset=utf-8,${encodeURIComponent(preview)}`
+          );
+        }
+      }),
     read: (path) => later(() => structuredClone(getNote(path))),
     save: (path, body) =>
       later(() => {
@@ -401,7 +462,14 @@ export function createMockVault(): VaultApi {
     search: (query, limit) => later(() => search(query, limit)),
     rename: (path, newName) => later(() => rename(path, newName)),
     move: (path, toFolder) => later(() => move(path, toFolder)),
-    trash: (path) => later(() => trash(path)),
+    trash: (path) =>
+      later(() => {
+        if (boards.delete(path)) {
+          captures.delete(`${path}.svg`);
+          return;
+        }
+        trash(path);
+      }),
     lookupVideo: (url) =>
       later(() => {
         const id =

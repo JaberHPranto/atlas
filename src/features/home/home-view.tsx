@@ -1,6 +1,6 @@
 import {
   ArrowRight01Icon,
-  DashboardSquare01Icon,
+  CanvasIcon,
   Download01Icon,
   PencilEdit01Icon,
   PlayIcon,
@@ -10,7 +10,11 @@ import type { IconSvgElement } from "@hugeicons/react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { requestPalette, requestStudyVideo } from "@/core/ui/requests";
 import { greeting, KIND_LABEL, shortAgo } from "@/core/vault/format";
-import { useCreateNote, useRecentNotes } from "@/core/vault/queries";
+import {
+  useCreateBoard,
+  useCreateNote,
+  useRecentNotes,
+} from "@/core/vault/queries";
 import { useSubjectTone } from "@/core/vault/subjects";
 import type { Tone } from "@/design";
 import { Dot, HandNote, Icon, IndexCard, Kbd, PencilLine } from "@/design";
@@ -20,12 +24,21 @@ export function HomeView() {
   const navigate = useNavigate();
   const recent = useRecentNotes(6);
   const createNote = useCreateNote();
+  const createBoard = useCreateBoard();
   const subjectTone = useSubjectTone();
   const today = new Date().toLocaleDateString("en-GB", {
     weekday: "long",
     day: "numeric",
     month: "long",
   });
+
+  const newBoard = async () => {
+    const path = await createBoard.mutateAsync({
+      folder: "",
+      title: "Untitled board",
+    });
+    navigate({ to: "/board/$", params: { _splat: path } });
+  };
 
   const newNote = async () => {
     const note = await createNote.mutateAsync({
@@ -76,9 +89,10 @@ export function HomeView() {
           tone="aqua"
         />
         <QuickAction
-          icon={DashboardSquare01Icon}
+          disabled={createBoard.isPending}
+          icon={CanvasIcon}
           label="New board"
-          soon="M3"
+          onClick={newBoard}
           sub="Sketch a design"
           tone="mint"
         />

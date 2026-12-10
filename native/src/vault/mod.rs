@@ -1,6 +1,8 @@
-//! The vault: a folder of Markdown notes plus a rebuildable SQLite index in
-//! `<vault>/.atlas/index.db`. All file access for notes goes through here.
+//! The vault: a folder of Markdown notes and whiteboards plus a rebuildable
+//! SQLite index (notes only) in `<vault>/.atlas/index.db`. All file access
+//! for notes and boards goes through here.
 
+pub mod board;
 pub mod index;
 pub mod links;
 pub mod note;
@@ -49,7 +51,7 @@ pub struct VaultInfo {
     pub note_count: u32,
 }
 
-/// One entry of the library tree: a folder with children, or a note.
+/// One entry of the library tree: a folder with children, a note or a board.
 #[derive(Debug, Clone, Serialize, specta::Type)]
 #[serde(tag = "type", rename_all = "camelCase")]
 pub enum TreeNode {
@@ -63,6 +65,11 @@ pub enum TreeNode {
         path: String,
         title: String,
         kind: NoteKind,
+    },
+    Board {
+        name: String,
+        path: String,
+        title: String,
     },
 }
 
@@ -221,10 +228,15 @@ impl Vault {
                     title,
                     kind,
                 });
+            } else if board::is_board(&name) {
+                let title = name.trim_end_matches(board::BOARD_EXT).to_owned();
+                notes.push(TreeNode::Board { name, path, title });
             }
         }
         let key = |n: &TreeNode| match n {
-            TreeNode::Folder { name, .. } | TreeNode::Note { name, .. } => name.to_lowercase(),
+            TreeNode::Folder { name, .. }
+            | TreeNode::Note { name, .. }
+            | TreeNode::Board { name, .. } => name.to_lowercase(),
         };
         folders.sort_by_key(key);
         notes.sort_by_key(key);
@@ -327,11 +339,19 @@ impl Vault {
         let source = self.existing_entry(path)?;
         let before = self.index.notes_under(path)?;
         let parent = source.parent().unwrap_or(&self.root).to_path_buf();
-        let is_note = source.is_file();
-        let display = new_name.trim().trim_end_matches(".md").trim().to_owned();
+        let is_board = source.is_file() && board::is_board(path);
+        let is_note = source.is_file() && !is_board;
+        let display = new_name
+            .trim()
+            .trim_end_matches(".md")
+            .trim_end_matches(board::BOARD_EXT)
+            .trim()
+            .to_owned();
         let stem = checked_name(&display)?;
         let target = if is_note {
             parent.join(format!("{stem}.md"))
+        } else if is_board {
+            parent.join(format!("{stem}{}", board::BOARD_EXT))
         } else {
             parent.join(&stem)
         };
@@ -343,6 +363,9 @@ impl Vault {
                 return Err(AppError::AlreadyExists(self.relative(&target)?));
             }
             fs::rename(&source, &target)?;
+            if is_board {
+                move_preview(&source, &target)?;
+            }
         }
         if is_note {
             let text = fs::read_to_string(&target)?;
@@ -381,6 +404,9 @@ impl Vault {
         }
         let before = self.index.notes_under(path)?;
         fs::rename(&source, &target)?;
+        if board::is_board(path) {
+            move_preview(&source, &target)?;
+        }
         let new_path = self.reindex_moved(path, &target)?;
         self.relink(&before, path, &new_path)?;
         Ok(new_path)
@@ -396,6 +422,9 @@ impl Vault {
         let bin = self.root.join(".atlas").join("trash").join(new_id());
         fs::create_dir_all(&bin)?;
         fs::rename(&source, bin.join(name))?;
+        if board::is_board(path) {
+            move_preview(&source, &bin.join(name))?;
+        }
         self.index.remove_prefix(path)
     }
 
@@ -422,8 +451,9 @@ impl Vault {
                 continue;
             }
             let is_markdown = path.ends_with(".md");
+            let is_board = board::is_board(&path);
             if absolute.is_file() {
-                if !is_markdown {
+                if !(is_markdown || is_board) {
                     continue;
                 }
                 let text = fs::read_to_string(absolute)?;
@@ -431,9 +461,12 @@ impl Vault {
                     self.own_writes.remove(absolute);
                     continue;
                 }
-                if let Err(err) = self.index_file(absolute) {
-                    eprintln!("atlas: skipped {}: {err}", absolute.display());
-                    continue;
+                // Boards aren't indexed; the UI only needs to hear of them.
+                if is_markdown {
+                    if let Err(err) = self.index_file(absolute) {
+                        eprintln!("atlas: skipped {}: {err}", absolute.display());
+                        continue;
+                    }
                 }
             } else if absolute.is_dir() {
                 for file in markdown_files(absolute) {
@@ -646,6 +679,15 @@ fn today() -> String {
         .unwrap_or_default()
 }
 
+/// Moves a board's picture along with the board, if it has one yet.
+fn move_preview(from_board: &Path, to_board: &Path) -> Result<()> {
+    let from = board::preview_of(from_board);
+    if from.is_file() {
+        fs::rename(from, board::preview_of(to_board))?;
+    }
+    Ok(())
+}
+
 fn stem_of(path: &Path) -> String {
     path.file_stem()
         .map(|s| s.to_string_lossy().into_owned())
@@ -700,7 +742,9 @@ mod tests {
         let names: Vec<_> = tree
             .iter()
             .map(|n| match n {
-                TreeNode::Folder { name, .. } | TreeNode::Note { name, .. } => name.as_str(),
+                TreeNode::Folder { name, .. }
+                | TreeNode::Note { name, .. }
+                | TreeNode::Board { name, .. } => name.as_str(),
             })
             .collect();
         assert_eq!(

@@ -58,6 +58,23 @@ The index is rebuilt from disk on startup. It holds one row per note plus an FTS
 title and body; search turns each typed word into a quoted prefix term, so user input can
 never be parsed as FTS syntax.
 
+## Boards
+
+A whiteboard is an Excalidraw scene saved as `<name>.excalidraw` (plain JSON; excalidraw.com
+opens it), with a picture of it beside it, `<name>.excalidraw.svg`, rewritten on every save.
+
+- Boards in the library sit in folders like notes. A board made with `/board` in a note
+  belongs to that note and lives in `_attachments/<note name>/`, like captures.
+- A note shows a board through its picture, as ordinary Markdown
+  (`![Message flow](Message%20flow.excalidraw.svg)`), so notes read fine in any Markdown
+  app. Atlas recognises the suffix, draws a board block with **Edit board**, and opens the
+  board over the note.
+- Rename, move and trash take the picture along. Boards aren't in the search index.
+- The picture is drawn light on a clear background; in the dark theme the note darkens it
+  with the same filter Excalidraw uses, so it matches the board.
+- Excalidraw loads only when a board opens. Its fonts are served by Atlas
+  (`/excalidraw/fonts/`); the 13 MB CJK font is left out.
+
 ## Links
 
 `[[Target]]`, `[[Target#Heading]]` and `[[Target|label]]` follow Obsidian: `Target` is a

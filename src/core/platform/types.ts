@@ -41,7 +41,11 @@ export interface VaultApi {
     title: string,
     kind: NoteKind
   ) => Promise<NoteSummary>;
+  /** Creates an empty board in `folder` ("" for the root); returns its path. */
+  createBoard: (folder: string, title: string) => Promise<string>;
   createFolder: (parent: string, name: string) => Promise<string>;
+  /** Creates an empty board that belongs to a note; `src` is its picture, for Markdown. */
+  createNoteBoard: (notePath: string, title: string) => Promise<Capture>;
   /** Creates a video note in `folder` for the YouTube link `url`. */
   createVideoNote: (
     folder: string,
@@ -67,12 +71,20 @@ export interface VaultApi {
   /** Asks the user for a folder; null if they cancel or there is no picker. */
   pickFolder: () => Promise<string | null>;
   read: (path: string) => Promise<Note>;
+  /** A board's scene: Excalidraw JSON, as text. */
+  readBoard: (path: string) => Promise<string>;
   recent: (limit: number) => Promise<NoteSummary[]>;
   /** Renames a note or folder; resolves to its new path. */
   rename: (path: string, newName: string) => Promise<string>;
   /** The note a `[[link]]` target points to, or null if none matches yet. */
   resolveLink: (target: string) => Promise<NoteSummary | null>;
   save: (path: string, body: string) => Promise<NoteSummary>;
+  /** Saves a board's scene and, when given, the SVG picture notes show. */
+  saveBoard: (
+    path: string,
+    scene: string,
+    preview: string | null
+  ) => Promise<void>;
   /**
    * Captures the video frame under `rect` (the player, in CSS pixels) and
    * saves it beside the note at `notePath`.
