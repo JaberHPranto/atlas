@@ -2,7 +2,7 @@ import type { Editor } from "@tiptap/core";
 import { useEditorState } from "@tiptap/react";
 import { parseTime } from "@/core/video/youtube";
 import { useImageUrl } from "../editor/extensions/note-image";
-import type { StudyPlayer } from "./player";
+import type { YouTubePlayer } from "./player";
 
 interface Snapshot {
   label: string;
@@ -74,7 +74,7 @@ export function SnapshotGrid({
 }: {
   snapshots: Snapshot[];
   editor: Editor | null;
-  player: StudyPlayer;
+  player: YouTubePlayer;
   notePath: string;
 }) {
   if (snapshots.length === 0) {

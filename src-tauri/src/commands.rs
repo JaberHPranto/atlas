@@ -17,8 +17,6 @@ pub struct AppState {
     pub vault: Mutex<Option<Vault>>,
     /// Keeps the file watcher alive; replaced when the vault moves.
     pub watcher: Mutex<Option<crate::watcher::VaultWatcher>>,
-    /// Local proxy for playing videos without YouTube's player (Linux).
-    pub streams: Option<crate::stream::StreamProxy>,
 }
 
 fn with_vault<T>(
@@ -298,61 +296,5 @@ pub async fn frame_capture(
         return Err(AppError::InvalidNote("bad time".into()));
     }
     let image = crate::capture::grab(&window, &rect).await?;
-    with_vault(&state, |v| v.save_capture(&note_path, &image, seconds))
-}
-
-/// Direct streams for the YouTube video at `url`, served from a local proxy.
-/// Used where YouTube's own player won't play (WebKitGTK on Linux).
-#[tauri::command]
-#[specta::specta]
-pub async fn video_streams(
-    app: AppHandle,
-    state: State<'_, AppState>,
-    url: String,
-) -> Result<crate::stream::VideoStreams> {
-    let video_id = crate::youtube::video_id(&url)
-        .ok_or_else(|| AppError::InvalidNote("that isn't a YouTube link".into()))?;
-    let proxy = state
-        .streams
-        .as_ref()
-        .ok_or_else(|| AppError::Io("the video player couldn't start".into()))?;
-    let ytdlp = crate::transcript::find_ytdlp(&bin_dir(&app)?)
-        .ok_or_else(|| AppError::NotFound("yt-dlp".into()))?;
-    let picked = tauri::async_runtime::spawn_blocking(move || {
-        crate::stream::find_streams(&ytdlp, &video_id)
-    })
-    .await
-    .map_err(|e| AppError::Io(e.to_string()))??;
-    Ok(crate::stream::VideoStreams {
-        video: proxy.register(picked.video),
-        audio: picked.audio.map(|a| proxy.register(a)),
-        height: picked.height,
-    })
-}
-
-/// Saves a frame the app drew itself (its own player, PNG as base64) beside
-/// the note. Used where the page can read the video's pixels directly.
-#[tauri::command]
-#[specta::specta]
-pub fn frame_save(
-    state: State<'_, AppState>,
-    note_path: String,
-    png_base64: String,
-    seconds: f64,
-) -> Result<crate::vault::Capture> {
-    use base64::Engine as _;
-    if !seconds.is_finite() {
-        return Err(AppError::InvalidNote("bad time".into()));
-    }
-    // 40 MB of base64 is far beyond any real frame; refuse anything bigger.
-    if png_base64.len() > 40_000_000 {
-        return Err(AppError::InvalidNote("that frame is too large".into()));
-    }
-    let bytes = base64::engine::general_purpose::STANDARD
-        .decode(png_base64.trim())
-        .map_err(|_| AppError::InvalidNote("that frame isn't valid image data".into()))?;
-    let image = image::load_from_memory_with_format(&bytes, image::ImageFormat::Png)
-        .map_err(|_| AppError::InvalidNote("that frame isn't a PNG".into()))?
-        .to_rgba8();
     with_vault(&state, |v| v.save_capture(&note_path, &image, seconds))
 }

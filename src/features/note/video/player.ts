@@ -20,29 +20,7 @@ export interface PlayerState {
 /** YouTube's player states (`-1` unstarted, `1` playing, `2` paused, …). */
 const PLAYING = 1;
 
-/**
- * What the study view needs from a video player, whichever one plays: YouTube's
- * embed (this file) or Atlas's own (direct-player.ts, used on Linux).
- */
-export interface StudyPlayer {
-  /** Best guess of the playback position right now. */
-  currentTime: () => number;
-  /**
-   * The current frame as a PNG (base64, no `data:` prefix), when the player
-   * can read its own pixels. YouTube's embed can't; captures then come from
-   * the screen instead.
-   */
-  grabFrame?: () => string | null;
-  pause: () => void;
-  play: () => void;
-  seek: (seconds: number, play?: boolean) => void;
-  snapshot: () => PlayerState;
-  subscribe: (listener: () => void) => () => void;
-  toggle: () => void;
-  readonly videoId: string;
-}
-
-export class YouTubePlayer implements StudyPlayer {
+export class YouTubePlayer {
   readonly videoId: string;
   private frame: HTMLIFrameElement | null = null;
   private state: PlayerState = {
@@ -188,14 +166,14 @@ export class YouTubePlayer implements StudyPlayer {
 }
 
 /** The player on screen (one at a time), so timestamp chips can reach it. */
-let active: StudyPlayer | null = null;
+let active: YouTubePlayer | null = null;
 
-export function setActivePlayer(player: StudyPlayer | null) {
+export function setActivePlayer(player: YouTubePlayer | null) {
   active = player;
 }
 
 /** The player showing `videoId`, if that video is open. */
-export function activePlayer(videoId?: string): StudyPlayer | null {
+export function activePlayer(videoId?: string): YouTubePlayer | null {
   if (!active || (videoId && active.videoId !== videoId)) {
     return null;
   }
