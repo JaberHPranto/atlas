@@ -1,16 +1,16 @@
 /**
- * The only module allowed to touch Tauri. Features import `vault` from here;
- * outside the desktop app (`pnpm dev` in a browser, tests) it falls back to an
- * in-memory mock with the same API.
+ * The UI's way to the vault. Features import `vault` from here. A built app
+ * talks to the local Atlas server; `pnpm dev` uses an in-memory mock with the
+ * same API unless started with `pnpm app:dev` (the real server behind Vite).
  */
+import { httpVault } from "./http";
 import { createMockVault } from "./mocks";
-import { tauriVault } from "./tauri";
 import type { VaultApi } from "./types";
 
-export const isTauri = () =>
-  typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
+const useServer =
+  import.meta.env.PROD || import.meta.env.VITE_ATLAS_SERVER === "1";
 
-export const vault: VaultApi = isTauri() ? tauriVault : createMockVault();
+export const vault: VaultApi = useServer ? httpVault : createMockVault();
 
 export { VaultError } from "./errors";
 export type * from "./types";

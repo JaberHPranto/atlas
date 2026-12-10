@@ -1,6 +1,7 @@
 import type { Editor } from "@tiptap/core";
 import { useEffect, useState } from "react";
 import { useCaptureFrame } from "@/core/vault/queries";
+import { stopTabCapture } from "@/core/video/tab-capture";
 import { formatTime, watchUrl } from "@/core/video/youtube";
 import { cx } from "@/design";
 import {
@@ -27,24 +28,20 @@ export function VideoPane({ videoId, notePath, editor }: VideoPaneProps) {
   const capture = useCaptureFrame(notePath);
   const snapshots = useSnapshots(editor);
 
+  // Chrome's tab capture stays open while studying; stop it on leaving.
+  useEffect(() => stopTabCapture, []);
+
   const captureFrame = () => {
-    const frame = document
-      .querySelector("[data-video-frame]")
-      ?.getBoundingClientRect();
-    if (!(frame && editor) || capture.isPending) {
+    if (!editor || capture.isPending) {
       return;
     }
     const seconds = player.currentTime();
     capture.mutate(
       {
-        rect: {
-          x: frame.x,
-          y: frame.y,
-          width: frame.width,
-          height: frame.height,
-          viewportWidth: window.innerWidth,
-          viewportHeight: window.innerHeight,
-        },
+        measure: () =>
+          document
+            .querySelector("[data-video-frame]")
+            ?.getBoundingClientRect() ?? null,
         seconds,
       },
       {

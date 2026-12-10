@@ -2,7 +2,6 @@
 import type {
   Backlink,
   Capture,
-  CaptureRect,
   Note,
   NoteKind,
   NoteSummary,
@@ -19,7 +18,6 @@ export type {
   AppError,
   Backlink,
   Capture,
-  CaptureRect,
   Frontmatter,
   Note,
   NoteKind,
@@ -34,19 +32,10 @@ export type {
   YtDlpStatus,
 } from "./bindings";
 
-/** Everything the UI can ask the vault. Implemented by Tauri and by the browser mock. */
+/** Everything the UI can ask the vault. Implemented by the local server (http.ts) and by the browser mock. */
 export interface VaultApi {
   /** Notes that link to the note at `path`. */
   backlinks: (path: string) => Promise<Backlink[]>;
-  /**
-   * Captures the video frame under `rect` (the player, in CSS pixels) and
-   * saves it beside the note at `notePath`.
-   */
-  captureFrame: (
-    notePath: string,
-    rect: CaptureRect,
-    seconds: number
-  ) => Promise<Capture>;
   create: (
     folder: string,
     title: string,
@@ -84,6 +73,16 @@ export interface VaultApi {
   /** The note a `[[link]]` target points to, or null if none matches yet. */
   resolveLink: (target: string) => Promise<NoteSummary | null>;
   save: (path: string, body: string) => Promise<NoteSummary>;
+  /**
+   * Captures the video frame under `rect` (the player, in CSS pixels) and
+   * saves it beside the note at `notePath`.
+   */
+  /** Saves a video frame (PNG, base64 without the `data:` prefix) beside the note. */
+  saveFrame: (
+    notePath: string,
+    pngBase64: string,
+    seconds: number
+  ) => Promise<Capture>;
   search: (query: string, limit: number) => Promise<SearchHit[]>;
   /** Sets a note's kind and tags; tags come back cleaned (no `#`, no duplicates). */
   setMeta: (

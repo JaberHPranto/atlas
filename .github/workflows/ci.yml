@@ -11,11 +11,6 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Tauri system libraries
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev build-essential libssl-dev librsvg2-dev
-
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with:
@@ -28,29 +23,25 @@ jobs:
           components: clippy, rustfmt
       - uses: Swatinem/rust-cache@v2
         with:
-          workspaces: src-tauri
+          workspaces: native
 
       - name: Frontend (typecheck, lint, tests)
         run: pnpm check
       - name: Unused code
         run: pnpm knip
       - name: Rust format
-        run: cd src-tauri && cargo fmt --check
+        run: cd native && cargo fmt --check
       - name: Rust lint
-        run: cd src-tauri && cargo clippy --all-targets -- -D warnings
+        run: cd native && cargo clippy --all-targets -- -D warnings
       - name: Rust tests
-        run: cd src-tauri && cargo test
+        run: cd native && cargo test
       - name: Bindings are up to date
         run: git diff --exit-code src/core/platform/bindings.ts
 
   # The Linux job above covers everything shared; this one compiles and tests
-  # the Windows- and macOS-only code (frame capture with xcap, paths).
-  desktop:
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ windows-latest, macos-latest ]
-    runs-on: ${{ matrix.os }}
+  # the Windows-only code (paths, the launcher, the folder picker).
+  windows:
+    runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -59,17 +50,17 @@ jobs:
           node-version: 22
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - name: Frontend build (Tauri embeds it)
+      - name: Frontend build (the binary embeds it)
         run: pnpm build
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: clippy
       - uses: Swatinem/rust-cache@v2
         with:
-          workspaces: src-tauri
+          workspaces: native
       - name: Rust lint
-        working-directory: src-tauri
+        working-directory: native
         run: cargo clippy --all-targets -- -D warnings
       - name: Rust tests
-        working-directory: src-tauri
+        working-directory: native
         run: cargo test

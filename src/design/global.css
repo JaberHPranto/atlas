@@ -55,7 +55,7 @@
     outline: 2px solid var(--aqua);
     outline-offset: 2px;
   }
-  /* biome-ignore lint/suspicious/useBaseline: the only target is Tauri's WebKit, which supports it */
+  /* biome-ignore lint/suspicious/useBaseline: the only target is Chrome, which supports it */
   ::selection {
     background: var(--soft-aqua);
   }

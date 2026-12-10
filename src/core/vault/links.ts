@@ -1,5 +1,5 @@
 /**
- * `[[Wiki links]]`, matching the Rust side (`src-tauri/src/vault/links.rs`).
+ * `[[Wiki links]]`, matching the Rust side (`native/src/vault/links.rs`).
  * A target is a note's file name ("Rate limiter") or vault path
  * ("System Design/Rate limiter"), optionally with `#Heading` and `|label`.
  */

@@ -1,0 +1,682 @@
+//! The local server: serves the UI and the API on `127.0.0.1:4317` to Atlas's
+//! Chrome window, and nothing else.
+//!
+//! Every route checks, in order:
+//! 1. `Host` is Atlas's own address (blocks DNS rebinding: a website that
+//!    points its own name at this machine).
+//! 2. `Origin`, when sent, is Atlas's own (blocks other sites in the browser
+//!    calling the API).
+//! 3. API routes carry the session cookie, set by `/login?token=…` with the
+//!    token made at start-up (blocks other programs and pages that can reach
+//!    the port but never saw the token).
+
+use std::convert::Infallible;
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+
+use axum::body::Bytes;
+use axum::extract::{DefaultBodyLimit, Path, Query, Request, State};
+use axum::http::{header, HeaderMap, HeaderValue, StatusCode};
+use axum::middleware::{self, Next};
+use axum::response::sse::{Event, KeepAlive, Sse};
+use axum::response::{IntoResponse, Redirect, Response};
+use axum::routing::{get, post};
+use axum::{Json, Router};
+use serde::de::DeserializeOwned;
+use serde::Deserialize;
+use serde_json::Value;
+use tokio_stream::wrappers::errors::BroadcastStreamRecvError;
+use tokio_stream::wrappers::BroadcastStream;
+use tokio_stream::{Stream, StreamExt};
+
+use crate::core::Core;
+use crate::error::{AppError, Result};
+
+/// Fixed, because the UI keeps its preferences in `localStorage`, which
+/// belongs to the exact origin (host and port).
+pub const PORT: u16 = 4317;
+/// The address the window opens; the only origin the server trusts.
+pub const ORIGIN: &str = "http://127.0.0.1:4317";
+const HOSTS: [&str; 2] = ["127.0.0.1:4317", "localhost:4317"];
+const COOKIE: &str = "atlas_session";
+/// With no window open for this long, a launcher-started server exits.
+const IDLE_EXIT: Duration = Duration::from_secs(60);
+/// Big enough for a full-HD frame sent as base64 PNG.
+const MAX_BODY: usize = 48 * 1024 * 1024;
+
+/// The pages the browser loads, carried over from the old desktop app's rules:
+/// YouTube frames and thumbnails, nothing else from the outside.
+const CSP: &str = "default-src 'self'; img-src 'self' data: blob: https://i.ytimg.com; \
+    style-src 'self' 'unsafe-inline'; font-src 'self' data:; \
+    frame-src https://www.youtube-nocookie.com https://www.youtube.com; connect-src 'self'";
+
+/// The built UI (`pnpm build` → `dist/`), inside the binary.
+#[derive(rust_embed::RustEmbed)]
+#[folder = "../dist"]
+#[allow_missing = true]
+struct Ui;
+
+pub struct Server {
+    core: Arc<Core>,
+    token: String,
+    /// Open windows (event streams), and when the last one closed.
+    windows: AtomicUsize,
+    last_window: Mutex<Instant>,
+}
+
+impl Server {
+    pub fn new(core: Arc<Core>, token: String) -> Arc<Self> {
+        Arc::new(Self {
+            core,
+            token,
+            windows: AtomicUsize::new(0),
+            last_window: Mutex::new(Instant::now()),
+        })
+    }
+
+    /// True once no window has been open for `IDLE_EXIT`.
+    fn idle(&self) -> bool {
+        self.windows.load(Ordering::SeqCst) == 0
+            && self
+                .last_window
+                .lock()
+                .map(|at| at.elapsed() >= IDLE_EXIT)
+                .unwrap_or(false)
+    }
+}
+
+/// A random session token: 32 bytes from the OS, as hex.
+pub fn new_token() -> String {
+    let mut bytes = [0u8; 32];
+    getrandom::fill(&mut bytes).expect("the OS random source failed");
+    bytes.iter().map(|b| format!("{b:02x}")).collect()
+}
+
+/// Serves until the process ends, or, with `exit_when_idle`, until no window
+/// has been open for a minute.
+pub async fn serve(
+    server: Arc<Server>,
+    listener: tokio::net::TcpListener,
+    exit_when_idle: bool,
+) -> std::io::Result<()> {
+    let watch = server.clone();
+    let idle = async move {
+        if !exit_when_idle {
+            return std::future::pending().await;
+        }
+        loop {
+            tokio::time::sleep(Duration::from_secs(5)).await;
+            if watch.idle() {
+                return;
+            }
+        }
+    };
+    axum::serve(listener, router(server))
+        .with_graceful_shutdown(idle)
+        .await
+}
+
+pub fn router(server: Arc<Server>) -> Router {
+    let api = Router::new()
+        .route("/events", get(events))
+        .route("/files", get(file))
+        .route("/{command}", post(call))
+        .route_layer(middleware::from_fn_with_state(
+            server.clone(),
+            require_session,
+        ));
+    Router::new()
+        .route(
+            "/api/health",
+            get(|| async { Json(serde_json::json!({ "app": "atlas" })) }),
+        )
+        .route("/login", get(login))
+        .nest("/api", api)
+        .fallback(get(asset))
+        .layer(DefaultBodyLimit::max(MAX_BODY))
+        .layer(middleware::from_fn(check_host_and_origin))
+        .with_state(server)
+}
+
+async fn check_host_and_origin(request: Request, next: Next) -> Response {
+    let headers = request.headers();
+    let host_ok = headers
+        .get(header::HOST)
+        .and_then(|h| h.to_str().ok())
+        .is_some_and(|h| HOSTS.contains(&h));
+    let origin_ok = headers.get(header::ORIGIN).is_none_or(|o| {
+        o.to_str()
+            .is_ok_and(|o| HOSTS.iter().any(|h| o == format!("http://{h}")))
+    });
+    if host_ok && origin_ok {
+        next.run(request).await
+    } else {
+        StatusCode::FORBIDDEN.into_response()
+    }
+}
+
+async fn require_session(
+    State(server): State<Arc<Server>>,
+    request: Request,
+    next: Next,
+) -> Response {
+    if session_of(request.headers()).is_some_and(|t| same(t, &server.token)) {
+        next.run(request).await
+    } else {
+        StatusCode::UNAUTHORIZED.into_response()
+    }
+}
+
+fn session_of(headers: &HeaderMap) -> Option<&str> {
+    headers
+        .get_all(header::COOKIE)
+        .iter()
+        .filter_map(|v| v.to_str().ok())
+        .flat_map(|v| v.split(';'))
+        .find_map(|pair| pair.trim().strip_prefix(COOKIE)?.strip_prefix('='))
+}
+
+/// Compares in time that doesn't depend on where the strings differ.
+fn same(a: &str, b: &str) -> bool {
+    a.len() == b.len()
+        && a.bytes()
+            .zip(b.bytes())
+            .fold(0, |acc, (x, y)| acc | (x ^ y))
+            == 0
+}
+
+#[derive(Deserialize)]
+struct Login {
+    token: String,
+}
+
+/// The launcher opens `/login?token=…`; a matching token sets the session
+/// cookie and goes to the app, so the token leaves the address bar at once.
+async fn login(State(server): State<Arc<Server>>, Query(login): Query<Login>) -> Response {
+    if !same(&login.token, &server.token) {
+        return (StatusCode::UNAUTHORIZED, "Open Atlas from its launcher.").into_response();
+    }
+    let cookie = format!(
+        "{COOKIE}={}; HttpOnly; SameSite=Strict; Path=/",
+        server.token
+    );
+    let mut response = Redirect::to("/").into_response();
+    if let Ok(value) = HeaderValue::from_str(&cookie) {
+        response.headers_mut().insert(header::SET_COOKIE, value);
+    }
+    response
+}
+
+/// `POST /api/<command>` with the arguments as a JSON object.
+async fn call(
+    State(server): State<Arc<Server>>,
+    Path(command): Path<String>,
+    body: Bytes,
+) -> Response {
+    let args = if body.is_empty() {
+        Ok(Value::Object(serde_json::Map::new()))
+    } else {
+        serde_json::from_slice(&body).map_err(|e| bad_request(&e))
+    };
+    match args {
+        Ok(args) => match dispatch(&server.core, &command, args).await {
+            Ok(value) => Json(value).into_response(),
+            Err(err) => error_response(err),
+        },
+        Err(err) => error_response(err),
+    }
+}
+
+fn error_response(err: AppError) -> Response {
+    let status = match err {
+        AppError::NotFound(_) => StatusCode::NOT_FOUND,
+        AppError::InvalidPath(_) | AppError::InvalidNote(_) => StatusCode::BAD_REQUEST,
+        AppError::AlreadyExists(_) | AppError::VaultClosed => StatusCode::CONFLICT,
+        AppError::Io(_) | AppError::Index(_) => StatusCode::INTERNAL_SERVER_ERROR,
+    };
+    (status, Json(err)).into_response()
+}
+
+fn bad_request(err: &impl std::fmt::Display) -> AppError {
+    AppError::InvalidNote(format!("bad request: {err}"))
+}
+
+fn parse<T: DeserializeOwned>(args: Value) -> Result<T> {
+    serde_json::from_value(args).map_err(|e| bad_request(&e))
+}
+
+fn to_json<T: serde::Serialize>(value: T) -> Result<Value> {
+    serde_json::to_value(value).map_err(|e| AppError::Io(e.to_string()))
+}
+
+/// Runs one command. Argument names match the UI's (camelCase); `Core`
+/// validates their values.
+async fn dispatch(core: &Core, command: &str, args: Value) -> Result<Value> {
+    #[derive(Deserialize)]
+    struct PathArg {
+        path: String,
+    }
+    #[derive(Deserialize)]
+    struct Limit {
+        limit: u32,
+    }
+    #[derive(Deserialize)]
+    struct Save {
+        path: String,
+        body: String,
+    }
+    #[derive(Deserialize)]
+    struct Create {
+        folder: String,
+        title: String,
+        kind: crate::vault::note::NoteKind,
+    }
+    #[derive(Deserialize)]
+    struct Folder {
+        parent: String,
+        name: String,
+    }
+    #[derive(Deserialize)]
+    struct Search {
+        query: String,
+        limit: u32,
+    }
+    #[derive(Deserialize)]
+    #[serde(rename_all = "camelCase")]
+    struct Rename {
+        path: String,
+        new_name: String,
+    }
+    #[derive(Deserialize)]
+    #[serde(rename_all = "camelCase")]
+    struct Move {
+        path: String,
+        to_folder: String,
+    }
+    #[derive(Deserialize)]
+    struct Target {
+        target: String,
+    }
+    #[derive(Deserialize)]
+    struct Open {
+        path: Option<String>,
+    }
+    #[derive(Deserialize)]
+    struct Meta {
+        path: String,
+        kind: crate::vault::note::NoteKind,
+        tags: Vec<String>,
+    }
+    #[derive(Deserialize)]
+    struct Url {
+        url: String,
+    }
+    #[derive(Deserialize)]
+    struct VideoNote {
+        folder: String,
+        url: String,
+        title: String,
+    }
+    #[derive(Deserialize)]
+    struct TranscriptArgs {
+        url: String,
+        refresh: bool,
+    }
+    #[derive(Deserialize)]
+    #[serde(rename_all = "camelCase")]
+    struct Frame {
+        note_path: String,
+        png_base64: String,
+        seconds: f64,
+    }
+
+    match command {
+        "vault_info" => to_json(core.vault_info()?),
+        "vault_tree" => to_json(core.vault_tree()?),
+        "vault_reindex" => to_json(core.vault_reindex()?),
+        "vault_open" => to_json(core.vault_open(parse::<Open>(args)?.path.as_deref())?),
+        "vault_pick_folder" => to_json(pick_folder().await?),
+        "note_read" => to_json(core.note_read(&parse::<PathArg>(args)?.path)?),
+        "note_save" => {
+            let a: Save = parse(args)?;
+            to_json(core.note_save(&a.path, &a.body)?)
+        }
+        "note_create" => {
+            let a: Create = parse(args)?;
+            to_json(core.note_create(&a.folder, &a.title, a.kind)?)
+        }
+        "folder_create" => {
+            let a: Folder = parse(args)?;
+            to_json(core.folder_create(&a.parent, &a.name)?)
+        }
+        "notes_recent" => to_json(core.notes_recent(parse::<Limit>(args)?.limit)?),
+        "notes_search" => {
+            let a: Search = parse(args)?;
+            to_json(core.notes_search(&a.query, a.limit)?)
+        }
+        "entry_rename" => {
+            let a: Rename = parse(args)?;
+            to_json(core.entry_rename(&a.path, &a.new_name)?)
+        }
+        "entry_move" => {
+            let a: Move = parse(args)?;
+            to_json(core.entry_move(&a.path, &a.to_folder)?)
+        }
+        "entry_trash" => to_json(core.entry_trash(&parse::<PathArg>(args)?.path)?),
+        "note_backlinks" => to_json(core.note_backlinks(&parse::<PathArg>(args)?.path)?),
+        "link_resolve" => to_json(core.link_resolve(&parse::<Target>(args)?.target)?),
+        "note_set_meta" => {
+            let a: Meta = parse(args)?;
+            to_json(core.note_set_meta(&a.path, a.kind, &a.tags)?)
+        }
+        "settings_get" => to_json(core.settings_get()),
+        "video_lookup" => to_json(core.video_lookup(&parse::<Url>(args)?.url).await?),
+        "video_note_create" => {
+            let a: VideoNote = parse(args)?;
+            to_json(core.video_note_create(&a.folder, &a.url, &a.title)?)
+        }
+        "ytdlp_status" => to_json(core.ytdlp_status()),
+        "ytdlp_install" => to_json(core.ytdlp_install().await?),
+        "transcript_get" => {
+            let a: TranscriptArgs = parse(args)?;
+            to_json(core.transcript_get(&a.url, a.refresh).await?)
+        }
+        "frame_save" => {
+            let a: Frame = parse(args)?;
+            let image = crate::capture::decode_png(&a.png_base64)?;
+            to_json(core.capture_save(&a.note_path, &image, a.seconds)?)
+        }
+        _ => Err(AppError::NotFound(format!("command {command}"))),
+    }
+}
+
+/// Asks the desktop for a folder (the portal on Linux, the system dialog on
+/// Windows). `None` when cancelled.
+async fn pick_folder() -> Result<Option<String>> {
+    let picked = rfd::AsyncFileDialog::new()
+        .set_title("Choose your Atlas vault folder")
+        .pick_folder()
+        .await;
+    Ok(picked.map(|f| f.path().to_string_lossy().into_owned()))
+}
+
+/// Counts an open window for as long as its event stream lives.
+struct WindowGuard(Arc<Server>);
+
+impl WindowGuard {
+    fn new(server: Arc<Server>) -> Self {
+        server.windows.fetch_add(1, Ordering::SeqCst);
+        Self(server)
+    }
+}
+
+impl Drop for WindowGuard {
+    fn drop(&mut self) {
+        self.0.windows.fetch_sub(1, Ordering::SeqCst);
+        if let Ok(mut at) = self.0.last_window.lock() {
+            *at = Instant::now();
+        }
+    }
+}
+
+/// `GET /api/events`: notes changed on disk, as Server-Sent Events. A
+/// `resync` event means some were missed and the UI should refetch.
+async fn events(
+    State(server): State<Arc<Server>>,
+) -> Sse<impl Stream<Item = std::result::Result<Event, Infallible>>> {
+    let guard = WindowGuard::new(server.clone());
+    let stream = BroadcastStream::new(server.core.subscribe()).map(move |message| {
+        let _window = &guard;
+        Ok(match message {
+            Ok(change) => Event::default()
+                .event("vaultChanged")
+                .json_data(change)
+                .unwrap_or_else(|_| Event::default().event("resync")),
+            Err(BroadcastStreamRecvError::Lagged(_)) => Event::default().event("resync"),
+        })
+    });
+    Sse::new(stream).keep_alive(KeepAlive::default())
+}
+
+#[derive(Deserialize)]
+struct FileQuery {
+    path: String,
+}
+
+/// `GET /api/files?path=<absolute path>`: a file inside the open vault
+/// (captures, pasted images). Anything outside it is refused.
+async fn file(State(server): State<Arc<Server>>, Query(query): Query<FileQuery>) -> Response {
+    let Some(path) = inside_vault(&server.core, &query.path) else {
+        return StatusCode::NOT_FOUND.into_response();
+    };
+    match tokio::fs::read(&path).await {
+        Ok(bytes) => {
+            let mime = mime_guess::from_path(&path).first_or_octet_stream();
+            (
+                [
+                    (header::CONTENT_TYPE, mime.essence_str().to_owned()),
+                    (header::CACHE_CONTROL, "no-cache".to_owned()),
+                    (header::X_CONTENT_TYPE_OPTIONS, "nosniff".to_owned()),
+                ],
+                bytes,
+            )
+                .into_response()
+        }
+        Err(_) => StatusCode::NOT_FOUND.into_response(),
+    }
+}
+
+/// The real path of `path` if it is a file inside the open vault.
+fn inside_vault(core: &Core, path: &str) -> Option<PathBuf> {
+    let root = core.vault_root()?.canonicalize().ok()?;
+    let real = PathBuf::from(path).canonicalize().ok()?;
+    (real.starts_with(&root) && real.is_file()).then_some(real)
+}
+
+/// The UI's files; any other path gets `index.html` (the router runs in the page).
+async fn asset(request: Request) -> Response {
+    let path = request.uri().path().trim_start_matches('/');
+    let (name, file) = match Ui::get(path) {
+        Some(file) if !path.is_empty() => (path, file),
+        _ => match Ui::get("index.html") {
+            Some(file) => ("index.html", file),
+            None => return (
+                StatusCode::SERVICE_UNAVAILABLE,
+                "The UI isn't built into this binary: run `pnpm build`, then build Atlas again.",
+            )
+                .into_response(),
+        },
+    };
+    let mime = mime_guess::from_path(name).first_or_octet_stream();
+    let mut response = (
+        [(header::CONTENT_TYPE, mime.essence_str().to_owned())],
+        file.data.into_owned(),
+    )
+        .into_response();
+    let headers = response.headers_mut();
+    headers.insert(
+        header::X_CONTENT_TYPE_OPTIONS,
+        HeaderValue::from_static("nosniff"),
+    );
+    if name == "index.html" {
+        headers.insert(
+            header::CONTENT_SECURITY_POLICY,
+            HeaderValue::from_static(CSP),
+        );
+        headers.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-cache"));
+    } else if name.starts_with("assets/") {
+        // Vite puts a content hash in these names, so they never change.
+        headers.insert(
+            header::CACHE_CONTROL,
+            HeaderValue::from_static("public, max-age=31536000, immutable"),
+        );
+    }
+    response
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use axum::body::Body;
+    use http_body_util::BodyExt;
+    use tower::ServiceExt;
+
+    fn app(tmp: &std::path::Path) -> (Router, Arc<Core>) {
+        let core = Core::start(crate::core::Dirs {
+            config: tmp.join("config"),
+            data: tmp.join("data"),
+            default_vault: tmp.join("vault"),
+        });
+        (router(Server::new(core.clone(), "secret".into())), core)
+    }
+
+    fn request(method: &str, uri: &str) -> axum::http::request::Builder {
+        Request::builder()
+            .method(method)
+            .uri(uri)
+            .header(header::HOST, "127.0.0.1:4317")
+    }
+
+    async fn body(response: Response) -> String {
+        let bytes = response.into_body().collect().await.unwrap().to_bytes();
+        String::from_utf8_lossy(&bytes).into_owned()
+    }
+
+    #[tokio::test]
+    async fn refuses_other_hosts_and_origins() {
+        let tmp = tempfile::tempdir().unwrap();
+        let (app, _) = app(tmp.path());
+        let rebound = Request::builder()
+            .uri("/api/health")
+            .header(header::HOST, "evil.example:4317")
+            .body(Body::empty())
+            .unwrap();
+        let res = app.clone().oneshot(rebound).await.unwrap();
+        assert_eq!(res.status(), StatusCode::FORBIDDEN);
+        let cross = request("POST", "/api/vault_info")
+            .header(header::ORIGIN, "https://evil.example")
+            .header(header::COOKIE, "atlas_session=secret")
+            .body(Body::empty())
+            .unwrap();
+        let res = app.clone().oneshot(cross).await.unwrap();
+        assert_eq!(res.status(), StatusCode::FORBIDDEN);
+        let ok = request("GET", "/api/health").body(Body::empty()).unwrap();
+        assert_eq!(app.oneshot(ok).await.unwrap().status(), StatusCode::OK);
+    }
+
+    #[tokio::test]
+    async fn api_needs_the_session_cookie_that_login_sets() {
+        let tmp = tempfile::tempdir().unwrap();
+        let (app, _) = app(tmp.path());
+        let bare = request("POST", "/api/vault_info")
+            .body(Body::empty())
+            .unwrap();
+        assert_eq!(
+            app.clone().oneshot(bare).await.unwrap().status(),
+            StatusCode::UNAUTHORIZED
+        );
+        let wrong = request("GET", "/login?token=guess")
+            .body(Body::empty())
+            .unwrap();
+        assert_eq!(
+            app.clone().oneshot(wrong).await.unwrap().status(),
+            StatusCode::UNAUTHORIZED
+        );
+        let login = request("GET", "/login?token=secret")
+            .body(Body::empty())
+            .unwrap();
+        let res = app.clone().oneshot(login).await.unwrap();
+        let cookie = res.headers()[header::SET_COOKIE]
+            .to_str()
+            .unwrap()
+            .to_owned();
+        assert!(cookie.contains("HttpOnly") && cookie.contains("SameSite=Strict"));
+        let authed = request("POST", "/api/vault_info")
+            .header(header::COOKIE, cookie.split(';').next().unwrap())
+            .body(Body::empty())
+            .unwrap();
+        let res = app.oneshot(authed).await.unwrap();
+        assert_eq!(res.status(), StatusCode::OK);
+        assert!(body(res).await.contains("noteCount"));
+    }
+
+    #[tokio::test]
+    async fn commands_validate_and_map_errors_to_statuses() {
+        let tmp = tempfile::tempdir().unwrap();
+        let (app, _) = app(tmp.path());
+        let send = |uri: &str, json: &str| {
+            request("POST", uri)
+                .header(header::COOKIE, "atlas_session=secret")
+                .body(Body::from(json.to_owned()))
+                .unwrap()
+        };
+        let created = app
+            .clone()
+            .oneshot(send(
+                "/api/note_create",
+                r#"{"folder":"","title":"Queues","kind":"note"}"#,
+            ))
+            .await
+            .unwrap();
+        assert_eq!(created.status(), StatusCode::OK);
+        let missing = app
+            .clone()
+            .oneshot(send("/api/note_read", r#"{"path":"Nope.md"}"#))
+            .await
+            .unwrap();
+        assert_eq!(missing.status(), StatusCode::NOT_FOUND);
+        assert!(body(missing).await.contains(r#""kind":"notFound""#));
+        let escape = app
+            .clone()
+            .oneshot(send("/api/note_read", r#"{"path":"../etc/passwd"}"#))
+            .await
+            .unwrap();
+        assert_eq!(escape.status(), StatusCode::BAD_REQUEST);
+        let malformed = app
+            .clone()
+            .oneshot(send("/api/note_read", "{"))
+            .await
+            .unwrap();
+        assert_eq!(malformed.status(), StatusCode::BAD_REQUEST);
+        let unknown = app.oneshot(send("/api/rm_rf", "{}")).await.unwrap();
+        assert_eq!(unknown.status(), StatusCode::NOT_FOUND);
+    }
+
+    #[tokio::test]
+    async fn files_are_served_only_from_inside_the_vault() {
+        let tmp = tempfile::tempdir().unwrap();
+        let (app, core) = app(tmp.path());
+        let inside = core.vault_root().unwrap().join("pic.png");
+        std::fs::write(&inside, b"png").unwrap();
+        let outside = tmp.path().join("secret.txt");
+        std::fs::write(&outside, b"secret").unwrap();
+        let get = |p: &std::path::Path| {
+            request("GET", &format!("/api/files?path={}", p.display()))
+                .header(header::COOKIE, "atlas_session=secret")
+                .body(Body::empty())
+                .unwrap()
+        };
+        let res = app.clone().oneshot(get(&inside)).await.unwrap();
+        assert_eq!(res.status(), StatusCode::OK);
+        assert_eq!(res.headers()[header::CONTENT_TYPE], "image/png");
+        let res = app.clone().oneshot(get(&outside)).await.unwrap();
+        assert_eq!(res.status(), StatusCode::NOT_FOUND);
+        let sneaky = core.vault_root().unwrap().join("../secret.txt");
+        assert_eq!(
+            app.oneshot(get(&sneaky)).await.unwrap().status(),
+            StatusCode::NOT_FOUND
+        );
+    }
+
+    #[test]
+    fn tokens_are_random_and_compared_whole() {
+        let (a, b) = (new_token(), new_token());
+        assert_eq!(a.len(), 64);
+        assert_ne!(a, b);
+        assert!(same(&a, &a.clone()));
+        assert!(!same(&a, &b));
+        assert!(!same(&a, &a[..63]));
+    }
+}

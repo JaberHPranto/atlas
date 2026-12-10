@@ -4,8 +4,8 @@ A calm, local-first study desk for learning system design and AI design from You
 blogs and AI chats. Watch, take timestamped notes and sketch the design on one page.
 Your notes are plain Markdown files on your own computer.
 
-Atlas is a Tauri 2 desktop app (Linux first, macOS later) with a React + TypeScript UI
-and a Rust core. Its look is **Modern + paper**, part of the PawsDev family alongside
+Atlas runs on Linux and Windows: one `atlas` binary (Rust) serves a React + TypeScript
+UI to a Chrome app window on your own machine. Its look is **Modern + paper**, part of the PawsDev family alongside
 Burrow and Sippy Paws.
 
 ## Status
@@ -27,26 +27,33 @@ What works today:
   `Alt S` captures the frame, and the transcript follows playback (needs
   [yt-dlp](https://github.com/yt-dlp/yt-dlp), which Atlas can download for you)
 
-## Linux notes
+## Run it
 
-Atlas turns off WebKitGTK's DMA-BUF renderer at startup, because on some setups
-(often NVIDIA) it leaves the window blank and white. If your machine draws fine
-without that, run with `WEBKIT_DISABLE_DMABUF_RENDERER=0` to keep the faster
-renderer.
-
-## Develop
-
-Requires Node 22+, pnpm 10, Rust 1.80+ and the
-[Tauri Linux prerequisites](https://v2.tauri.app/start/prerequisites/#linux)
-(`libwebkit2gtk-4.1-dev`, `build-essential`, `libssl-dev`, `librsvg2-dev`).
+Atlas needs [Google Chrome](https://www.google.com/chrome/) for its window.
 
 ```bash
 pnpm install
-pnpm app:dev          # the desktop app
-pnpm dev              # UI only, in a browser, with an in-memory mock vault
+pnpm app:build        # → native/target/release/atlas
+./native/target/release/atlas
+```
+
+`atlas` starts the server if it isn't running and opens a window; running it again opens
+another window. The server stops a minute after the last window closes.
+
+The first `Alt S` capture asks to share Atlas's tab: pick it, and later captures are
+instant until you leave the video.
+
+## Develop
+
+Requires Node 22+, pnpm 10 and Rust 1.85+. No system libraries are needed.
+
+```bash
+pnpm install
+pnpm app:dev          # the real server + Vite with hot reload, opens in your browser
+pnpm dev              # UI only, with an in-memory mock vault
 pnpm check            # typecheck + lint + tests (run before every commit)
-pnpm bindings         # regenerate TypeScript bindings after changing a Rust command
-cd src-tauri && cargo test && cargo clippy --all-targets -- -D warnings
+pnpm bindings         # regenerate TypeScript types after changing a Rust type
+cd native && cargo test && cargo clippy --all-targets -- -D warnings
 ```
 
 ## Docs

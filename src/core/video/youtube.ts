@@ -1,4 +1,4 @@
-/** YouTube ids and timestamps, matching `src-tauri/src/youtube.rs`. */
+/** YouTube ids and timestamps, matching `native/src/youtube.rs`. */
 
 const ID = /^[A-Za-z0-9_-]{11}$/u;
 const HOST_PREFIX = /^(?:www\.|m\.|music\.)/u;

@@ -6,11 +6,7 @@
     "ultracite/biome/vitest"
   ],
   "files": {
-    "includes": [
-      "!!src-tauri/target",
-      "!!src-tauri/gen",
-      "!!src/core/platform/bindings.ts"
-    ]
+    "includes": ["!!native/target", "!!src/core/platform/bindings.ts"]
   },
   "linter": {
     "rules": {

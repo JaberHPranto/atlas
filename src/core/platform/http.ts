@@ -1,0 +1,85 @@
+import type { AppError, VaultChanged } from "./bindings";
+import { VaultError } from "./errors";
+import type { VaultApi } from "./types";
+
+/**
+ * Calls the local Atlas server: `POST /api/<command>` with the arguments as
+ * JSON. The session cookie goes along by itself (same origin); a failure
+ * comes back as an `AppError` body and is thrown as a `VaultError`.
+ */
+async function call<T>(
+  command: string,
+  args: Record<string, unknown> = {}
+): Promise<T> {
+  let response: Response;
+  try {
+    response = await fetch(`/api/${command}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(args),
+    });
+  } catch (cause) {
+    throw new VaultError(
+      {
+        kind: "io",
+        message: "Atlas isn't running. Open it again from the launcher.",
+      },
+      { cause }
+    );
+  }
+  if (response.ok) {
+    return (await response.json()) as T;
+  }
+  if (response.status === 401) {
+    throw new VaultError({
+      kind: "io",
+      message:
+        "This window's session ended. Open Atlas again from the launcher.",
+    });
+  }
+  const error = (await response.json().catch(() => null)) as AppError | null;
+  throw new VaultError(
+    error ?? { kind: "io", message: `request failed (${response.status})` }
+  );
+}
+
+export const httpVault: VaultApi = {
+  info: () => call("vault_info"),
+  tree: () => call("vault_tree"),
+  read: (path) => call("note_read", { path }),
+  save: (path, body) => call("note_save", { path, body }),
+  create: (folder, title, kind) => call("note_create", { folder, title, kind }),
+  createFolder: (parent, name) => call("folder_create", { parent, name }),
+  recent: (limit) => call("notes_recent", { limit }),
+  search: (query, limit) => call("notes_search", { query, limit }),
+  rename: (path, newName) => call("entry_rename", { path, newName }),
+  move: (path, toFolder) => call("entry_move", { path, toFolder }),
+  backlinks: (path) => call("note_backlinks", { path }),
+  resolveLink: (target) => call("link_resolve", { target }),
+  onChange: (listener) => {
+    // The browser reconnects by itself; "resync" means changes were missed.
+    const events = new EventSource("/api/events");
+    events.addEventListener("vaultChanged", (event) => {
+      listener((JSON.parse(event.data) as VaultChanged).paths);
+    });
+    events.addEventListener("resync", () => listener([]));
+    return () => events.close();
+  },
+  open: (path) => call("vault_open", { path }),
+  pickFolder: () => call("vault_pick_folder"),
+  settings: () => call("settings_get"),
+  createVideoNote: (folder, url, title) =>
+    call("video_note_create", { folder, url, title }),
+  lookupVideo: (url) => call("video_lookup", { url }),
+  transcript: (url, refresh) => call("transcript_get", { url, refresh }),
+  installYtDlp: () => call("ytdlp_install"),
+  ytDlpStatus: () => call("ytdlp_status"),
+  saveFrame: (notePath, pngBase64, seconds) =>
+    call("frame_save", { notePath, pngBase64, seconds }),
+  fileUrl: (absolutePath) =>
+    `/api/files?path=${encodeURIComponent(absolutePath)}`,
+  setMeta: (path, kind, tags) => call("note_set_meta", { path, kind, tags }),
+  trash: async (path) => {
+    await call("entry_trash", { path });
+  },
+};

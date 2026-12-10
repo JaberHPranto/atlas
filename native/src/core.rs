@@ -1,6 +1,6 @@
 //! Atlas's core: the open vault, its watcher, settings and tools, with one
 //! method per operation the UI can ask for. Nothing here knows how the UI is
-//! connected (Tauri today, the local server next), so each transport is a
+//! connected (the local server in `server.rs`), so the transport stays a
 //! thin layer that calls these methods. Every method validates its own input.
 
 use std::path::PathBuf;
@@ -21,7 +21,7 @@ const MAX_LIMIT: u32 = 200;
 /// Upper bound for search queries and link targets, in bytes.
 const MAX_QUERY: usize = 500;
 /// The app's identifier: names its config and data folders. It matches the
-/// Tauri identifier, so settings and downloaded tools carry over.
+/// old Tauri identifier, so settings and downloaded tools carry over.
 const APP_ID: &str = "dev.pranto.atlas";
 
 /// Folders Atlas uses outside the vault.

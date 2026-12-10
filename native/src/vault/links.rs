@@ -116,7 +116,7 @@ fn scan_line(line: &str, visit: &mut impl FnMut(&RawLink<'_>) -> Option<String>,
         let next_link = rest.find("[[");
         match (next_code, next_link) {
             // Inline code comes first: copy it untouched.
-            (Some(code), link) if link.map_or(true, |l| code < l) => {
+            (Some(code), link) if link.is_none_or(|l| code < l) => {
                 out.push_str(&rest[..code]);
                 let ticks = rest[code..].chars().take_while(|&c| c == '`').count();
                 let fence = &rest[code..code + ticks];

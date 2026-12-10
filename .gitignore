@@ -3,8 +3,7 @@ dist
 *.log
 .DS_Store
 .vite
-src-tauri/target
-src-tauri/gen
+native/target
 coverage
 .env
 .env.*

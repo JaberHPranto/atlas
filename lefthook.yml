@@ -9,8 +9,8 @@ pre-commit:
       glob: "*.{ts,tsx}"
       run: pnpm typecheck
     rust-fmt:
-      glob: "src-tauri/**/*.rs"
-      run: cd src-tauri && cargo fmt --check
+      glob: "native/**/*.rs"
+      run: cd native && cargo fmt --check
 
 commit-msg:
   commands:

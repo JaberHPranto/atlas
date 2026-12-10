@@ -4,21 +4,9 @@ import type { AppError } from "./bindings";
 export class VaultError extends Error {
   readonly kind: AppError["kind"];
 
-  constructor(error: AppError) {
-    super("message" in error ? error.message : error.kind);
+  constructor(error: AppError, options?: ErrorOptions) {
+    super("message" in error ? error.message : error.kind, options);
     this.name = "VaultError";
     this.kind = error.kind;
   }
-}
-
-type Result<T> =
-  | { status: "ok"; data: T }
-  | { status: "error"; error: AppError };
-
-/** Turns a tauri-specta `Result` into a value or a thrown `VaultError`. */
-export function unwrap<T>(result: Result<T>): T {
-  if (result.status === "error") {
-    throw new VaultError(result.error);
-  }
-  return result.data;
 }
