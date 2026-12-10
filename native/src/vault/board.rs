@@ -237,6 +237,58 @@ mod tests {
     }
 
     #[test]
+    fn notes_keep_finding_a_board_through_renames_and_moves() {
+        let (_dir, mut vault) = vault();
+        let board = vault.create_board("", "Flow").unwrap();
+        vault
+            .save_board(&board, r#"{"type":"excalidraw"}"#, Some(SVG))
+            .unwrap();
+        let note = vault
+            .create(
+                "System Design",
+                "Chat app",
+                crate::vault::note::NoteKind::Note,
+            )
+            .unwrap();
+        vault
+            .save(&note.path, "Sketch:\n\n![Flow](../Flow.excalidraw.svg)\n")
+            .unwrap();
+        let body = |vault: &Vault| vault.read(&note.path).unwrap().body;
+
+        let renamed = vault.rename(&board, "Message flow").unwrap();
+        assert!(body(&vault).contains("![Flow](../Message%20flow.excalidraw.svg)"));
+
+        vault.create_folder("", "Boards").unwrap();
+        vault.move_entry(&renamed, "Boards").unwrap();
+        assert!(body(&vault).contains("![Flow](../Boards/Message%20flow.excalidraw.svg)"));
+
+        // Moving the folder that holds it.
+        vault.create_folder("", "Archive").unwrap();
+        vault.move_entry("Boards", "Archive").unwrap();
+        assert!(body(&vault).contains("![Flow](../Archive/Boards/Message%20flow.excalidraw.svg)"));
+    }
+
+    #[test]
+    fn a_moved_note_keeps_its_captures() {
+        let (_dir, mut vault) = vault();
+        let note = vault
+            .create("", "Chat app", crate::vault::note::NoteKind::Note)
+            .unwrap();
+        vault
+            .save(
+                &note.path,
+                "![3:00 · Feedback](_attachments/Chat%20app/f.png)\n",
+            )
+            .unwrap();
+        let moved = vault.move_entry(&note.path, "System Design").unwrap();
+        assert!(vault
+            .read(&moved)
+            .unwrap()
+            .body
+            .contains("![3:00 · Feedback](../_attachments/Chat%20app/f.png)"));
+    }
+
+    #[test]
     fn note_boards_live_with_the_note_and_link_to_their_picture() {
         let (dir, mut vault) = vault();
         // The welcome vault already has a "System Design" folder.

@@ -69,7 +69,9 @@ opens it), with a picture of it beside it, `<name>.excalidraw.svg`, rewritten on
   (`![Message flow](Message%20flow.excalidraw.svg)`), so notes read fine in any Markdown
   app. Atlas recognises the suffix, draws a board block with **Edit board**, and opens the
   board over the note.
-- Rename, move and trash take the picture along. Boards aren't in the search index.
+- Rename, move and trash take the picture along, and every note's picture links are rewritten
+  to follow (also when a note itself moves, so its captures keep showing). Boards aren't in
+  the search index; the command palette matches them by name.
 - The picture is drawn light on a clear background; in the dark theme the note darkens it
   with the same filter Excalidraw uses, so it matches the board.
 - Excalidraw loads only when a board opens. Its fonts are served by Atlas

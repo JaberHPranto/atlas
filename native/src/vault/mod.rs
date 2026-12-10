@@ -7,6 +7,7 @@ pub mod index;
 pub mod links;
 pub mod note;
 pub mod paths;
+mod pictures;
 
 use std::collections::hash_map::DefaultHasher;
 use std::collections::HashMap;
@@ -375,6 +376,7 @@ impl Vault {
         }
         let new_path = self.reindex_moved(path, &target)?;
         self.relink(&before, path, &new_path)?;
+        self.relink_pictures(path, &new_path)?;
         Ok(new_path)
     }
 
@@ -409,6 +411,7 @@ impl Vault {
         }
         let new_path = self.reindex_moved(path, &target)?;
         self.relink(&before, path, &new_path)?;
+        self.relink_pictures(path, &new_path)?;
         Ok(new_path)
     }
 
@@ -506,8 +509,11 @@ impl Vault {
         self.index.remove_prefix(old_path)?;
         let files: Vec<PathBuf> = if target.is_dir() {
             markdown_files(target)
-        } else {
+        } else if target.extension().is_some_and(|ext| ext == "md") {
             vec![target.to_path_buf()]
+        } else {
+            // A board: files, not notes, so nothing to index.
+            Vec::new()
         };
         for file in files {
             if let Err(err) = self.index_file(&file) {
@@ -555,6 +561,41 @@ impl Vault {
                     .map(|(_, new)| new.clone())
             });
             if let Some(body) = rewritten {
+                self.write(&absolute, &note::render(&front, &body)?)?;
+                self.index_file(&absolute)?;
+            }
+        }
+        Ok(())
+    }
+
+    /// After `old` (a note, board, picture or folder) became `new`: rewrites
+    /// picture links in every note so they still find their files, both links
+    /// to anything that moved and links in notes that moved themselves.
+    fn relink_pictures(&mut self, old: &str, new: &str) -> Result<()> {
+        let under = |path: &str, prefix: &str| {
+            path.strip_prefix(prefix)
+                .filter(|rest| rest.is_empty() || rest.starts_with('/'))
+                .map(str::to_owned)
+        };
+        // A board's picture moves with it.
+        let old_picture = board::is_board(old).then(|| format!("{old}.svg"));
+        let moved = |path: &str| {
+            if old_picture.as_deref() == Some(path) {
+                return Some(format!("{new}.svg"));
+            }
+            under(path, old).map(|rest| format!("{new}{rest}"))
+        };
+        for note in self.index.all_notes()? {
+            let old_path = under(&note.path, new)
+                .map_or_else(|| note.path.clone(), |rest| format!("{old}{rest}"));
+            let (old_dir, new_dir) = (
+                pictures::folder_of(&old_path),
+                pictures::folder_of(&note.path),
+            );
+            let absolute = paths::resolve_note(&self.root, &note.path)?;
+            let text = fs::read_to_string(&absolute)?;
+            let (front, body) = note::parse(&text)?;
+            if let Some(body) = pictures::relink(&body, old_dir, new_dir, moved) {
                 self.write(&absolute, &note::render(&front, &body)?)?;
                 self.index_file(&absolute)?;
             }

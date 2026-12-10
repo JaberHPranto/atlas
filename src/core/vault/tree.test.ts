@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { TreeNode } from "@/core/platform";
 import {
   ancestorsOf,
+  boardsMatching,
   canDrop,
   findNode,
   isWithin,
@@ -97,5 +98,45 @@ describe("targetFolder and canDrop", () => {
     expect(canDrop("Design", "Design")).toBe(false);
     expect(canDrop("Design/URL.md", "")).toBe(true);
     expect(canDrop("Inbox.md", "Design Patterns")).toBe(true);
+  });
+});
+
+describe("boardsMatching", () => {
+  const library: TreeNode[] = [
+    {
+      type: "folder",
+      name: "System Design",
+      path: "System Design",
+      children: [
+        {
+          type: "board",
+          name: "Message flow.excalidraw",
+          path: "System Design/Message flow.excalidraw",
+          title: "Message flow",
+        },
+      ],
+    },
+    {
+      type: "board",
+      name: "Flow chart.excalidraw",
+      path: "Flow chart.excalidraw",
+      title: "Flow chart",
+    },
+  ];
+
+  it("finds boards with every word, in any folder", () => {
+    expect(boardsMatching(library, "FLOW").map((b) => b.title)).toEqual([
+      "Message flow",
+      "Flow chart",
+    ]);
+    expect(boardsMatching(library, "flow message")).toEqual([
+      {
+        path: "System Design/Message flow.excalidraw",
+        title: "Message flow",
+        folder: "System Design",
+      },
+    ]);
+    expect(boardsMatching(library, "  ")).toEqual([]);
+    expect(boardsMatching(library, "queue")).toEqual([]);
   });
 });

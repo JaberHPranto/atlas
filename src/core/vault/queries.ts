@@ -164,13 +164,47 @@ export function useAddBoardToNote() {
   });
 }
 
+/**
+ * After `moved` was renamed or moved: notes may have had their links rewritten
+ * (`[[links]]`, picture links), so the open one reloads now and the editor
+ * shows the new text. Notes at the old place are left alone: their paths are
+ * gone, and the page moves to the new path.
+ */
+function useMoveMutation<A extends { path: string }>(
+  fn: (args: A) => Promise<string>
+) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: fn,
+    onSuccess: (_newPath, input) => {
+      const movedAway = (notePath: string) =>
+        notePath === input.path || notePath.startsWith(`${input.path}/`);
+      client.invalidateQueries({
+        queryKey: vaultKeys.all,
+        predicate: (query) => query.queryKey[1] !== "note",
+      });
+      client.invalidateQueries({
+        queryKey: vaultKeys.all,
+        predicate: (query) =>
+          query.queryKey[1] === "note" && !movedAway(String(query.queryKey[2])),
+      });
+      client.invalidateQueries({
+        queryKey: vaultKeys.all,
+        predicate: (query) =>
+          query.queryKey[1] === "note" && movedAway(String(query.queryKey[2])),
+        refetchType: "none",
+      });
+    },
+  });
+}
+
 export const useRenameEntry = () =>
-  useVaultMutation((input: { path: string; newName: string }) =>
+  useMoveMutation((input: { path: string; newName: string }) =>
     vault.rename(input.path, input.newName)
   );
 
 export const useMoveEntry = () =>
-  useVaultMutation((input: { path: string; toFolder: string }) =>
+  useMoveMutation((input: { path: string; toFolder: string }) =>
     vault.move(input.path, input.toFolder)
   );
 

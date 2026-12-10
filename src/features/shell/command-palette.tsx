@@ -26,7 +26,8 @@ import {
 } from "@/core/ui/prefs";
 import { requestNewEntry, requestStudyVideo } from "@/core/ui/requests";
 import { parseSnippet } from "@/core/vault/format";
-import { useRecentNotes, useSearch } from "@/core/vault/queries";
+import { useRecentNotes, useSearch, useVaultTree } from "@/core/vault/queries";
+import { boardsMatching } from "@/core/vault/tree";
 import { cx, Icon, Kbd } from "@/design";
 import type { PaletteCommand } from "./palette-commands";
 import { filterCommands } from "./palette-commands";
@@ -56,6 +57,7 @@ export function CommandPalette({ open, onClose }: CommandPaletteProps) {
   const [active, setActive] = useState(0);
   const recent = useRecentNotes(6);
   const search = useSearch(query);
+  const tree = useVaultTree();
   const theme = useUiPref("theme");
 
   useEffect(() => {
@@ -174,6 +176,15 @@ export function CommandPalette({ open, onClose }: CommandPaletteProps) {
     ),
     run: () => openNote(note),
   }));
+  const boardRows: Row[] = boardsMatching(tree.data ?? [], query)
+    .slice(0, 5)
+    .map((board) => ({
+      key: `board:${board.path}`,
+      icon: CanvasIcon,
+      title: board.title,
+      detail: board.folder || "Library",
+      run: () => navigate({ to: "/board/$", params: { _splat: board.path } }),
+    }));
   const commandRows: Row[] = filterCommands(query, commands).map((cmd) => ({
     key: `cmd:${cmd.id}`,
     icon: cmd.icon,
@@ -183,6 +194,7 @@ export function CommandPalette({ open, onClose }: CommandPaletteProps) {
   }));
   const sections = [
     { label: typed ? "Notes" : "Recent", rows: noteRows },
+    { label: "Boards", rows: boardRows },
     { label: "Commands", rows: commandRows },
   ].filter((s) => s.rows.length > 0);
   const rows = sections.flatMap((s) => s.rows);
@@ -233,7 +245,7 @@ export function CommandPalette({ open, onClose }: CommandPaletteProps) {
     >
       <label className="border-line flex h-14 items-center gap-3 border-b px-4.5">
         <Icon className="text-muted" icon={Search01Icon} size={18} />
-        <span className="sr-only">Search notes and commands</span>
+        <span className="sr-only">Search notes, boards and commands</span>
         <input
           aria-activedescendant={
             rows[current] ? `palette-row-${current}` : undefined

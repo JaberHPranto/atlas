@@ -92,3 +92,34 @@ export function notesIn(nodes: TreeNode[]): { path: string; title: string }[] {
     return node.type === "note" ? [{ path: node.path, title: node.title }] : [];
   });
 }
+
+const WHITESPACE = /\s+/u;
+
+/**
+ * Boards whose name has every word of `query` (any order, any case), for the
+ * command palette. Boards aren't in the search index, so names are all it has.
+ */
+export function boardsMatching(
+  nodes: TreeNode[],
+  query: string
+): { path: string; title: string; folder: string }[] {
+  const words = query.toLowerCase().split(WHITESPACE).filter(Boolean);
+  if (words.length === 0) {
+    return [];
+  }
+  const found: { path: string; title: string; folder: string }[] = [];
+  const walk = (list: TreeNode[], folder: string) => {
+    for (const node of list) {
+      if (node.type === "folder") {
+        walk(node.children, node.path);
+      } else if (
+        node.type === "board" &&
+        words.every((w) => node.title.toLowerCase().includes(w))
+      ) {
+        found.push({ path: node.path, title: node.title, folder });
+      }
+    }
+  };
+  walk(nodes, "");
+  return found;
+}

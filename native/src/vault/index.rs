@@ -201,6 +201,13 @@ impl Index {
         Ok(rows.collect::<std::result::Result<_, _>>()?)
     }
 
+    /// Every note in the index.
+    pub fn all_notes(&self) -> Result<Vec<NoteSummary>> {
+        let mut stmt = self.conn.prepare(SELECT_NOTE)?;
+        let rows = stmt.query_map([], row_to_summary)?;
+        Ok(rows.collect::<std::result::Result<_, _>>()?)
+    }
+
     pub fn get(&self, path: &str) -> Result<Option<NoteSummary>> {
         let mut stmt = self
             .conn
