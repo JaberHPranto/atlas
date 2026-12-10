@@ -6,6 +6,8 @@ import {
 } from "@hugeicons/core-free-icons";
 import type { Editor } from "@tiptap/core";
 import {
+  memo,
+  useCallback,
   useEffect,
   useMemo,
   useRef,
@@ -19,6 +21,8 @@ import { formatTime } from "@/core/video/youtube";
 import { cx, Icon } from "@/design";
 import { insertIntoNote } from "../editor/extensions/timestamp";
 import type { YouTubePlayer } from "./player";
+
+const NO_SEGMENTS: Segment[] = [];
 
 /** After the user scrolls the list, stop following playback for a while. */
 const FOLLOW_PAUSE_MS = 5000;
@@ -53,13 +57,17 @@ interface TranscriptPanelProps {
 export function TranscriptPanel({ url, player, editor }: TranscriptPanelProps) {
   const { query, refresh } = useTranscript(url);
   const install = useInstallYtDlp();
-  const state = useSyncExternalStore(player.subscribe, player.snapshot);
   const [filter, setFilter] = useState("");
   const list = useRef<HTMLOListElement>(null);
   const userScrolledAt = useRef(0);
 
-  const segments = query.data?.segments ?? [];
-  const active = currentLine(segments, state.time + 0.25);
+  const segments = query.data?.segments ?? NO_SEGMENTS;
+  // The player reports the time several times a second; reading only the line
+  // index means the panel redraws when the spoken line changes, not on every
+  // report (a long transcript redrawn 4×/s made typing in the note lag).
+  const active = useSyncExternalStore(player.subscribe, () =>
+    currentLine(segments, player.snapshot().time + 0.25)
+  );
   const shown = useMemo(() => {
     const words = filter.toLowerCase().split(" ").filter(Boolean);
     return segments
@@ -79,29 +87,32 @@ export function TranscriptPanel({ url, player, editor }: TranscriptPanelProps) {
       ?.scrollIntoView({ block: "center", behavior: "smooth" });
   }, [active, filter]);
 
-  const addToNote = (segment: Segment) => {
-    if (!editor) {
-      return;
-    }
-    insertIntoNote(editor, {
-      type: "blockquote",
-      content: [
-        {
-          type: "paragraph",
-          content: [
-            {
-              type: "timestamp",
-              attrs: {
-                videoId: player.videoId,
-                seconds: Math.floor(segment.start),
+  const addToNote = useCallback(
+    (segment: Segment) => {
+      if (!editor) {
+        return;
+      }
+      insertIntoNote(editor, {
+        type: "blockquote",
+        content: [
+          {
+            type: "paragraph",
+            content: [
+              {
+                type: "timestamp",
+                attrs: {
+                  videoId: player.videoId,
+                  seconds: Math.floor(segment.start),
+                },
               },
-            },
-            { type: "text", text: ` ${segment.text}` },
-          ],
-        },
-      ],
-    });
-  };
+              { type: "text", text: ` ${segment.text}` },
+            ],
+          },
+        ],
+      });
+    },
+    [editor, player]
+  );
 
   const { error } = query;
   const needsYtDlp =
@@ -192,42 +203,14 @@ export function TranscriptPanel({ url, player, editor }: TranscriptPanelProps) {
             ref={list}
           >
             {shown.map(({ segment, index }) => (
-              <li
-                className="group relative"
-                data-line={index}
+              <TranscriptLine
+                active={index === active}
+                index={index}
                 key={`${segment.start}-${index}`}
-              >
-                <button
-                  aria-current={index === active ? "true" : undefined}
-                  className={cx(
-                    "flex w-full gap-3 rounded-lg px-2 py-1.5 pr-8 text-left text-[13.5px] leading-relaxed",
-                    index === active
-                      ? "bg-raised text-text"
-                      : "text-muted hover:bg-raised/60 hover:text-text"
-                  )}
-                  onClick={() => player.seek(segment.start)}
-                  type="button"
-                >
-                  <span
-                    className={cx(
-                      "shrink-0 pt-px font-mono text-[11.5px]",
-                      index === active ? "text-butter" : "text-faint"
-                    )}
-                  >
-                    {formatTime(segment.start)}
-                  </span>
-                  <span>{segment.text}</span>
-                </button>
-                <button
-                  aria-label={`Add the line at ${formatTime(segment.start)} to the note`}
-                  className="text-faint hover:bg-hover hover:text-text absolute top-1.5 right-1 hidden size-6 place-items-center rounded-md group-hover:grid focus-visible:grid"
-                  onClick={() => addToNote(segment)}
-                  title="Add to note"
-                  type="button"
-                >
-                  <Icon icon={Add01Icon} size={13} />
-                </button>
-              </li>
+                onAdd={addToNote}
+                player={player}
+                segment={segment}
+              />
             ))}
             {shown.length === 0 ? (
               <li className="text-faint px-2 py-3 text-[13px]">
@@ -240,3 +223,52 @@ export function TranscriptPanel({ url, player, editor }: TranscriptPanelProps) {
     </section>
   );
 }
+
+interface TranscriptLineProps {
+  active: boolean;
+  index: number;
+  onAdd: (segment: Segment) => void;
+  player: YouTubePlayer;
+  segment: Segment;
+}
+
+/** One line of the transcript. */
+function Line({ segment, index, active, player, onAdd }: TranscriptLineProps) {
+  return (
+    <li className="group relative" data-line={index}>
+      <button
+        aria-current={active ? "true" : undefined}
+        className={cx(
+          "flex w-full gap-3 rounded-lg px-2 py-1.5 pr-8 text-left text-[13.5px] leading-relaxed",
+          active
+            ? "bg-raised text-text"
+            : "text-muted hover:bg-raised/60 hover:text-text"
+        )}
+        onClick={() => player.seek(segment.start)}
+        type="button"
+      >
+        <span
+          className={cx(
+            "shrink-0 pt-px font-mono text-[11.5px]",
+            active ? "text-butter" : "text-faint"
+          )}
+        >
+          {formatTime(segment.start)}
+        </span>
+        <span>{segment.text}</span>
+      </button>
+      <button
+        aria-label={`Add the line at ${formatTime(segment.start)} to the note`}
+        className="text-faint hover:bg-hover hover:text-text absolute top-1.5 right-1 hidden size-6 place-items-center rounded-md group-hover:grid focus-visible:grid"
+        onClick={() => onAdd(segment)}
+        title="Add to note"
+        type="button"
+      >
+        <Icon icon={Add01Icon} size={13} />
+      </button>
+    </li>
+  );
+}
+
+/** Memoised so moving the highlight redraws two lines, not the whole list. */
+const TranscriptLine = memo(Line);
