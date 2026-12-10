@@ -58,6 +58,7 @@ export const httpVault: VaultApi = {
   createBoard: (folder, title) => call("board_create", { folder, title }),
   createNoteBoard: (notePath, title) =>
     call("note_board_create", { notePath, title }),
+  noteSketch: (notePath) => call("note_sketch", { notePath }),
   readBoard: (path) => call("board_read", { path }),
   saveBoard: async (path, scene, preview) => {
     await call("board_save", { path, scene, preview });

@@ -420,6 +420,14 @@ async fn dispatch(core: &Core, command: &str, args: Value) -> Result<Value> {
             let a: NoteBoard = parse(args)?;
             to_json(core.note_board_create(&a.note_path, &a.title)?)
         }
+        "note_sketch" => {
+            #[derive(Deserialize)]
+            #[serde(rename_all = "camelCase")]
+            struct Sketch {
+                note_path: String,
+            }
+            to_json(core.note_sketch(&parse::<Sketch>(args)?.note_path)?)
+        }
         "board_read" => to_json(core.board_read(&parse::<PathArg>(args)?.path)?),
         "board_save" => {
             let a: SaveBoard = parse(args)?;

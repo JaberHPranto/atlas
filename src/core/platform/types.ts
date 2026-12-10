@@ -61,6 +61,8 @@ export interface VaultApi {
   lookupVideo: (url: string) => Promise<VideoInfo>;
   /** Moves a note or folder into `toFolder` ("" is the root); resolves to its new path. */
   move: (path: string, toFolder: string) => Promise<string>;
+  /** The sketch board beside a video note, made on first use; returns its path. */
+  noteSketch: (notePath: string) => Promise<string>;
   /**
    * Calls `listener` with the paths that changed outside Atlas (another app
    * edited, added or removed notes). Returns a function that stops listening.

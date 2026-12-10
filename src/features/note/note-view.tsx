@@ -1,19 +1,97 @@
 import { Link } from "@tanstack/react-router";
 import type { Editor as TiptapEditor } from "@tiptap/core";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useUiPref } from "@/core/ui/prefs";
 import { useNote, useSaveNote } from "@/core/vault/queries";
 import { useAutosave } from "@/core/vault/use-autosave";
 import { videoId } from "@/core/video/youtube";
-import { PencilLine, SaveIndicator } from "@/design";
+import { cx, Kbd, PencilLine, SaveIndicator } from "@/design";
 import { Backlinks } from "./backlinks";
 import { Editor } from "./editor/editor";
 import { NoteMeta } from "./note-meta";
 import { NoteTitle } from "./note-title";
+import type { RenderBoard } from "./video/sketch-panel";
+import { SketchPanel } from "./video/sketch-panel";
 import { VideoPane } from "./video/video-pane";
 
-export function NoteView({ path }: { path: string }) {
+type Side = "video" | "board";
+
+/** Video / Board: what the side of a video note shows. */
+function SideSwitch({
+  side,
+  onSide,
+}: {
+  side: Side;
+  onSide: (side: Side) => void;
+}) {
+  const options: { id: Side; label: string }[] = [
+    { id: "video", label: "Video" },
+    { id: "board", label: "Board" },
+  ];
+  return (
+    <fieldset
+      aria-label="Beside the note"
+      className="bg-raised flex items-center gap-0.5 rounded-full p-[3px]"
+    >
+      {options.map((option) => (
+        <button
+          aria-pressed={side === option.id}
+          className={cx(
+            "h-7 rounded-full px-3 text-[12.5px]",
+            side === option.id
+              ? "bg-hover text-text font-semibold"
+              : "text-muted hover:text-text font-medium"
+          )}
+          key={option.id}
+          onClick={() => onSide(option.id)}
+          type="button"
+        >
+          {option.label}
+        </button>
+      ))}
+      <span className="px-1.5">
+        <Kbd>Alt B</Kbd>
+      </span>
+    </fieldset>
+  );
+}
+
+export function NoteView({
+  path,
+  renderBoard,
+}: {
+  path: string;
+  /** Draws a board; the app passes it in (boards are another feature). */
+  renderBoard?: RenderBoard;
+}) {
   const note = useNote(path);
+  const [side, setSide] = useState<Side>("video");
+  // The sketch mounts the first time it's shown, then stays (hidden) so
+  // switching back is instant and nothing drawn is reloaded.
+  const [sketched, setSketched] = useState(false);
+  const isVideo = Boolean(note.data?.summary.source);
+  const showSide = (next: Side) => {
+    if (next === "board") {
+      setSketched(true);
+    }
+    setSide(next);
+  };
+
+  // Alt+B switches a video note between its video and its sketch board.
+  useEffect(() => {
+    if (!(isVideo && renderBoard)) {
+      return;
+    }
+    const onKey = (event: KeyboardEvent) => {
+      if (event.altKey && !event.ctrlKey && event.code === "KeyB") {
+        event.preventDefault();
+        setSketched(true);
+        setSide((current) => (current === "video" ? "board" : "video"));
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [isVideo, renderBoard]);
   const save = useSaveNote(path);
   const zen = useUiPref("zen");
   const [editor, setEditor] = useState<TiptapEditor | null>(null);
@@ -54,6 +132,9 @@ export function NoteView({ path }: { path: string }) {
           <span className="font-semibold">{summary.title}</span>
           <span className="flex-1" />
           <SaveIndicator status={autosave.status} />
+          {video && renderBoard ? (
+            <SideSwitch onSide={showSide} side={side} />
+          ) : null}
         </header>
       )}
 
@@ -65,7 +146,30 @@ export function NoteView({ path }: { path: string }) {
         }
       >
         {video ? (
-          <VideoPane editor={editor} notePath={summary.path} videoId={video} />
+          <div className="grid min-h-0 grid-rows-[minmax(0,1fr)]">
+            <div className={cx("grid min-h-0", side === "board" && "hidden")}>
+              <VideoPane
+                editor={editor}
+                notePath={summary.path}
+                videoId={video}
+              />
+            </div>
+            {sketched && renderBoard ? (
+              <div
+                className={cx(
+                  "border-line flex min-h-0 flex-col border-r",
+                  side === "video" && "hidden"
+                )}
+              >
+                <SketchPanel
+                  editor={editor}
+                  notePath={summary.path}
+                  renderBoard={renderBoard}
+                  visible={side === "board"}
+                />
+              </div>
+            ) : null}
+          </div>
         ) : null}
         <div className="min-h-0 flex-1 overflow-y-auto">
           <article

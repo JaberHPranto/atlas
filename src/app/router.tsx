@@ -4,7 +4,7 @@ import {
   createRouter,
 } from "@tanstack/react-router";
 import { BoardEditorDialog } from "@/features/board/board-editor-dialog";
-import { BoardView } from "@/features/board/board-view";
+import { BoardSurface, BoardView } from "@/features/board/board-view";
 import { HomeView } from "@/features/home/home-view";
 import { NoteView } from "@/features/note/note-view";
 import { StudyVideoDialog } from "@/features/note/study-video-dialog";
@@ -31,12 +31,19 @@ const homeRoute = createRoute({
 });
 
 /** `/note/System Design/URL shortener.md`: the splat is the vault-relative path. */
+/** A note; a video note can show its sketch board beside it (Alt B). */
 const noteRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/note/$",
   component: function NoteRoute() {
     const { _splat } = noteRoute.useParams();
-    return <NoteView key={_splat} path={_splat ?? ""} />;
+    return (
+      <NoteView
+        key={_splat}
+        path={_splat ?? ""}
+        renderBoard={(board) => <BoardSurface {...board} />}
+      />
+    );
   },
 });
 

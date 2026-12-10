@@ -39,6 +39,8 @@ interface Snapshot {
 export interface BoardActions {
   /** The board as a PNG, in the theme on screen. */
   exportPng: () => Promise<Blob | null>;
+  /** Redraws after the board was hidden and shown again (its size changed). */
+  refresh: () => void;
   /** Saves now, picture included; resolves when it's on disk. */
   saveNow: () => Promise<void>;
 }
@@ -135,6 +137,7 @@ export default function BoardCanvas({
         exportPadding: 24,
       });
     },
+    refresh: () => api.current?.refresh(),
     saveNow: async () => {
       const snapshot = current();
       if (snapshot) {

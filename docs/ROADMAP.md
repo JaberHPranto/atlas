@@ -41,7 +41,7 @@ and decisions live in the SRS doc; this file tracks build order.
 - [x] Export a board as PNG; add a board to a note as its picture
 - [x] Notes keep their picture links when boards, pictures or the notes themselves move;
       boards in the command palette
-- [ ] Sketch beside the note while studying a video (Video / Board switch)
+- [x] Sketch beside a video note: Video / Board switch (Alt B), snapshot into the note
 - [ ] Mermaid blocks in the editor; static wireframe shape library
 
 ## M4 · AI and capture (R10–R13, R17)

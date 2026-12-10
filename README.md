@@ -45,7 +45,9 @@ another window. The server stops a minute after the last window closes.
 
 Boards (whiteboards) are Excalidraw drawings saved in your vault next to your notes.
 Make one from the library or the home page, or type `/board` in a note to sketch right
-there; **Add to a note** puts a library board into any note.
+there; **Add to a note** puts a library board into any note. In a video note, `Alt B` swaps the video
+for the note's own sketch board while the video keeps playing; **Snapshot into note** drops the
+sketch in at the current time.
 
 The first `Alt S` capture asks to share Atlas's tab: pick it, and later captures are
 instant until you leave the video.

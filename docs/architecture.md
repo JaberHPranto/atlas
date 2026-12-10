@@ -74,6 +74,9 @@ opens it), with a picture of it beside it, `<name>.excalidraw.svg`, rewritten on
   the search index; the command palette matches them by name.
 - The picture is drawn light on a clear background; in the dark theme the note darkens it
   with the same filter Excalidraw uses, so it matches the board.
+- A video note has its own sketch board, `_attachments/<note name>/Sketch.excalidraw`, made the
+  first time the note switches to Board (Alt B). The video stays mounted (hidden) so it keeps
+  playing; "Snapshot into note" saves the board as a PNG capture at the video's current time.
 - Excalidraw loads only when a board opens. Its fonts are served by Atlas
   (`/excalidraw/fonts/`); the 13 MB CJK font is left out.
 

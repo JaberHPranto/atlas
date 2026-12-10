@@ -119,6 +119,22 @@ impl Vault {
         Ok(Capture { path, src })
     }
 
+    /// The sketch board beside a video note (`_attachments/<note>/Sketch.excalidraw`),
+    /// made empty the first time it's asked for. Returns its path.
+    pub fn note_sketch(&mut self, note_path: &str) -> Result<String> {
+        let note = paths::resolve_note(&self.root, note_path)?;
+        if !note.is_file() {
+            return Err(AppError::NotFound(note_path.to_owned()));
+        }
+        let dir = self.root.join("_attachments").join(stem_of(&note));
+        let file = dir.join(format!("Sketch{BOARD_EXT}"));
+        if !file.is_file() {
+            fs::create_dir_all(&dir)?;
+            self.write(&file, EMPTY_SCENE)?;
+        }
+        self.relative(&file)
+    }
+
     /// The board's scene, as the JSON text on disk.
     pub fn read_board(&self, path: &str) -> Result<String> {
         Ok(fs::read_to_string(self.resolve_board(path)?)?)
@@ -286,6 +302,23 @@ mod tests {
             .unwrap()
             .body
             .contains("![3:00 · Feedback](../_attachments/Chat%20app/f.png)"));
+    }
+
+    #[test]
+    fn a_video_note_has_one_sketch_board_made_on_first_use() {
+        let (_dir, mut vault) = vault();
+        let note = vault
+            .create("", "Chat app", crate::vault::note::NoteKind::Note)
+            .unwrap();
+        let sketch = vault.note_sketch(&note.path).unwrap();
+        assert_eq!(sketch, "_attachments/Chat app/Sketch.excalidraw");
+        let scene = r#"{"type":"excalidraw","elements":[{"id":"a"}]}"#;
+        vault.save_board(&sketch, scene, None).unwrap();
+        // Asking again returns the same board, drawing kept.
+        assert_eq!(vault.note_sketch(&note.path).unwrap(), sketch);
+        assert_eq!(vault.read_board(&sketch).unwrap(), scene);
+        assert!(vault.note_sketch("Missing.md").is_err());
+        assert!(vault.note_sketch("x.excalidraw").is_err());
     }
 
     #[test]

@@ -198,6 +198,15 @@ function useMoveMutation<A extends { path: string }>(
   });
 }
 
+/** The sketch board beside a video note (made on first use). */
+export const useNoteSketch = (notePath: string, enabled: boolean) =>
+  useQuery({
+    queryKey: ["sketch", notePath],
+    queryFn: () => vault.noteSketch(notePath),
+    enabled,
+    staleTime: Number.POSITIVE_INFINITY,
+  });
+
 export const useRenameEntry = () =>
   useMoveMutation((input: { path: string; newName: string }) =>
     vault.rename(input.path, input.newName)

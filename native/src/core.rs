@@ -270,6 +270,11 @@ impl Core {
         self.with_vault(|v| v.create_note_board(note_path, title))
     }
 
+    /// The sketch board beside a video note, made on first use; returns its path.
+    pub fn note_sketch(&self, note_path: &str) -> Result<String> {
+        self.with_vault(|v| v.note_sketch(note_path))
+    }
+
     /// A board's scene (Excalidraw JSON).
     pub fn board_read(&self, path: &str) -> Result<String> {
         self.with_vault(|v| v.read_board(path))

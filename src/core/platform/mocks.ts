@@ -416,6 +416,18 @@ export function createMockVault(): VaultApi {
         const depth = notePath.split("/").length - 1;
         return { path, src: `${"../".repeat(depth)}${encodeURI(path)}.svg` };
       }),
+    noteSketch: (notePath) =>
+      later(() => {
+        const stem = baseName(getNote(notePath).summary.path).replace(
+          MD_EXT,
+          ""
+        );
+        const path = `_attachments/${stem}/Sketch${BOARD_EXT}`;
+        if (!boards.has(path)) {
+          boards.set(path, emptyScene());
+        }
+        return path;
+      }),
     readBoard: (path) =>
       later(() => boards.get(path) ?? fail("notFound", path)),
     saveBoard: (path, scene, preview) =>
