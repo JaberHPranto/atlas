@@ -10,9 +10,9 @@ import { defineConfig } from "vitest/config";
 const ATLAS = "http://127.0.0.1:4317";
 const sessionFile =
   process.platform === "win32"
-    ? join(process.env.APPDATA ?? homedir(), "dev.pranto.atlas", "session")
+    ? join(process.env.APPDATA || homedir(), "dev.pranto.atlas", "session")
     : join(
-        process.env.XDG_DATA_HOME ?? join(homedir(), ".local", "share"),
+        process.env.XDG_DATA_HOME || join(homedir(), ".local", "share"),
         "dev.pranto.atlas",
         "session"
       );

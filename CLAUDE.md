@@ -18,6 +18,7 @@ pnpm lint:fix                 # format + autofix
 pnpm app:dev                  # real server + Vite (hot reload)
 pnpm dev                      # UI only in a browser (vault is mocked)
 pnpm app:build                # UI + release binary (native/target/release/atlas)
+pnpm install:local            # build and install for this user, with a launcher entry
 pnpm bindings                 # regenerate src/core/platform/bindings.ts from Rust
 cd native && cargo test
 cd native && cargo clippy --all-targets -- -D warnings

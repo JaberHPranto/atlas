@@ -11,6 +11,7 @@
     "build": "pnpm typecheck && vite build",
     "check": "pnpm typecheck && pnpm lint && pnpm test",
     "dev": "vite",
+    "install:local": "node scripts/install-local.mjs",
     "knip": "knip",
     "lint": "biome check .",
     "lint:fix": "biome check --write .",

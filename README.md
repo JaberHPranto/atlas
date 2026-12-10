@@ -33,9 +33,12 @@ Atlas needs [Google Chrome](https://www.google.com/chrome/) for its window.
 
 ```bash
 pnpm install
-pnpm app:build        # → native/target/release/atlas
-./native/target/release/atlas
+pnpm install:local
 ```
+
+That builds Atlas and installs it for your user: on Linux `~/.local/bin/atlas` and an
+**Atlas** entry in the app menu; on Windows `%LOCALAPPDATA%\Programs\Atlas` and a Start
+menu shortcut. Run it again after `git pull` to update.
 
 `atlas` starts the server if it isn't running and opens a window; running it again opens
 another window. The server stops a minute after the last window closes.
