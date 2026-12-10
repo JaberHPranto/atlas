@@ -6,6 +6,7 @@ import { Placeholder } from "@tiptap/extensions";
 import { Markdown } from "@tiptap/markdown";
 import StarterKit from "@tiptap/starter-kit";
 import { common, createLowlight } from "lowlight";
+import { AiReview } from "../../ai/review";
 import { BlockShortcuts } from "./block-shortcuts";
 import { CodeBlock } from "./code-block";
 import { EmojiPicker } from "./emoji-picker";
@@ -30,6 +31,7 @@ const placeholder = ({
 /** Everything the note editor understands. Shared with the Markdown round-trip tests. */
 export function editorExtensions(): Extensions {
   return [
+    AiReview,
     StarterKit.configure({
       codeBlock: false,
       dropcursor: { color: "var(--aqua)", width: 2 },

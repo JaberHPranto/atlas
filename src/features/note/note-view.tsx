@@ -1,11 +1,15 @@
 import { Link } from "@tanstack/react-router";
 import type { Editor as TiptapEditor } from "@tiptap/core";
+import { useEditorState } from "@tiptap/react";
 import { useEffect, useState } from "react";
 import { useUiPref } from "@/core/ui/prefs";
 import { useNote, useSaveNote } from "@/core/vault/queries";
 import { useAutosave } from "@/core/vault/use-autosave";
 import { videoId } from "@/core/video/youtube";
 import { cx, Kbd, PencilLine, SaveIndicator } from "@/design";
+import { AiMenu } from "./ai/ai-menu";
+import { ReviewBar } from "./ai/review-bar";
+import { useAiSession } from "./ai/use-ai-session";
 import { Backlinks } from "./backlinks";
 import { Editor } from "./editor/editor";
 import { NoteMeta } from "./note-meta";
@@ -98,6 +102,13 @@ export function NoteView({
   const autosave = useAutosave((markdown: string) =>
     save.mutateAsync(markdown)
   );
+  const ai = useAiSession(editor, note.data?.summary.title ?? "");
+  const hasSelection =
+    useEditorState({
+      editor,
+      selector: ({ editor: current }) =>
+        current ? !current.state.selection.empty : false,
+    }) ?? false;
 
   if (note.isPending) {
     return <div className="text-faint p-10">Opening…</div>;
@@ -132,6 +143,7 @@ export function NoteView({
           <span className="font-semibold">{summary.title}</span>
           <span className="flex-1" />
           <SaveIndicator status={autosave.status} />
+          <AiMenu selection={hasSelection} session={ai} />
           {video && renderBoard ? (
             <SideSwitch onSide={showSide} side={side} />
           ) : null}
@@ -198,6 +210,7 @@ export function NoteView({
             />
             <Backlinks path={summary.path} />
           </article>
+          <ReviewBar editor={editor} session={ai} />
         </div>
       </div>
     </div>

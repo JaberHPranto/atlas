@@ -351,6 +351,23 @@ impl Core {
         self.ai_complete(&prompt).await
     }
 
+    /// Runs a note action on `markdown` (the note, or the part selected) and
+    /// returns the proposal; the UI shows it for review before anything changes.
+    pub async fn ai_note(
+        &self,
+        action: crate::ai::NoteAction,
+        title: &str,
+        markdown: &str,
+    ) -> Result<String> {
+        let prompt = crate::ai::note_prompt(action, title, markdown);
+        let answer = self.ai_complete(&prompt).await?;
+        let tidy = crate::ai::tidy_answer(action, &answer);
+        if tidy.is_empty() {
+            return Err(AppError::Ai("the model sent an empty answer".into()));
+        }
+        Ok(tidy)
+    }
+
     /// Sends a prompt to the provider in settings.
     pub async fn ai_complete(&self, prompt: &Prompt) -> Result<String> {
         let settings = crate::settings::load(&self.dirs.config).ai;

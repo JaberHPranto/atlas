@@ -39,6 +39,7 @@ mod bindings {
             .register::<settings::Settings>()
             .register::<ai::AiStatus>()
             .register::<ai::AiModel>()
+            .register::<ai::NoteAction>()
             .register::<secrets::SecretPlace>()
             .register::<transcript::Transcript>()
             .register::<transcript::YtDlpStatus>()

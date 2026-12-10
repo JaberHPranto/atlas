@@ -414,6 +414,16 @@ async fn dispatch(core: &Core, command: &str, args: Value) -> Result<Value> {
         }
         "ai_models" => to_json(core.ai_models().await?),
         "ai_test" => to_json(core.ai_test().await?),
+        "ai_note" => {
+            #[derive(Deserialize)]
+            struct NoteArgs {
+                action: crate::ai::NoteAction,
+                title: String,
+                markdown: String,
+            }
+            let a: NoteArgs = parse(args)?;
+            to_json(core.ai_note(a.action, &a.title, &a.markdown).await?)
+        }
         "video_lookup" => to_json(core.video_lookup(&parse::<Url>(args)?.url).await?),
         "video_note_create" => {
             let a: VideoNote = parse(args)?;

@@ -534,3 +534,47 @@
   font-size: 13px;
   color: var(--text-faint);
 }
+
+/* AI review (features/note/ai/review.ts): what an AI change would remove is
+   struck out in coral, what it would add is underlined in mint. The change in
+   focus gets an aqua ring. Nothing here is in the note until it is kept. */
+.atlas-prose .ai-del {
+  color: var(--coral);
+  text-decoration: line-through;
+  background: color-mix(in srgb, var(--coral) 12%, transparent);
+  border-radius: 3px;
+}
+
+.atlas-prose .ai-ins {
+  margin-left: 0.15em;
+  text-decoration: underline;
+  text-decoration-color: var(--mint);
+  text-underline-offset: 4px;
+  background: color-mix(in srgb, var(--mint) 16%, transparent);
+  border-radius: 3px;
+}
+
+.atlas-prose .ai-del-block {
+  color: var(--coral);
+  text-decoration: line-through;
+  background: color-mix(in srgb, var(--coral) 8%, transparent);
+  border-radius: 8px;
+}
+
+.atlas-prose .ai-ins-block {
+  padding-inline: 0.75rem;
+  margin-block: 0.25rem;
+  background: color-mix(in srgb, var(--mint) 9%, transparent);
+  border: 1px dashed color-mix(in srgb, var(--mint) 55%, transparent);
+  border-radius: 10px;
+}
+
+.atlas-prose .ai-current {
+  outline: 2px solid color-mix(in srgb, var(--aqua) 55%, transparent);
+  outline-offset: 3px;
+  border-radius: 8px;
+}
+
+.atlas-prose .ai-ins-block > :first-child {
+  margin-top: 0.4rem;
+}

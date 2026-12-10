@@ -143,6 +143,17 @@ the provider is a setting (Settings → AI):
   overrides).
 - **OpenRouter** is one HTTPS call to `/chat/completions` with the user's key and model.
 
+**Note actions** (`ai_note`: clean up, summarize, diagram) take the note's Markdown, or the
+top-level blocks the selection touches, and return a proposal: revised Markdown, a summary,
+or Mermaid source. Rust builds the prompts and strips a code fence a model wraps round its
+answer. The UI reviews the proposal in the note itself (`src/features/note/ai/`): the answer
+is parsed with the editor's own Markdown parser, diffed block by block (a paragraph edited
+in place is diffed word by word), and drawn as decorations, so nothing in the note changes
+until a change is kept. Keeping one replaces its blocks in one undoable step; the note is
+read-only while the model works and while a review is open, and an outside change to the
+note ends the review. A summary is proposed as a `> **Summary:**` quote at the top, a
+diagram as a ` ```mermaid ` block after the note.
+
 The OpenRouter key lives in the OS keychain (`native/src/secrets.rs`: Secret Service on
 Linux, Credential Manager on Windows). Where no keychain runs, it goes to a 0600 file under
 the data folder and Settings says so (`ATLAS_SECRET_STORE=file` forces this). The key is

@@ -156,6 +156,83 @@ pub async fn complete(route: Route<'_>, prompt: &Prompt) -> Result<String> {
     Ok(answer)
 }
 
+// ------------------------------------------------------------- note actions
+
+/// What to do with a note (or the part of it the user selected).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub enum NoteAction {
+    /// The same note with typos fixed, repeats merged and lists tidied.
+    CleanUp,
+    /// Two or three sentences for the top of the note.
+    Summarize,
+    /// One Mermaid diagram of what the note describes.
+    Diagram,
+}
+
+const KEEP_AS_IS: &str = "Keep these exactly as written, character for character: links, \
+[[wiki links]], timestamp links such as [12:34](https://www.youtube.com/watch?v=...), \
+images such as ![alt](path), fenced code blocks (mermaid ones too), tables and math.";
+
+/// The prompt for one note action. `title` gives the model context; the
+/// Markdown is the material.
+pub fn note_prompt(action: NoteAction, title: &str, markdown: &str) -> Prompt {
+    let system = match action {
+        NoteAction::CleanUp => format!(
+            "You tidy a student's study notes, written in Markdown. Fix spelling, grammar and \
+punctuation. Merge sentences that say the same thing twice. Turn a run-on list into a bullet \
+list, and add a short heading only where a new section clearly starts. Keep the author's \
+words, voice, meaning and order; add no facts, examples or opinions, and remove no ideas. \
+{KEEP_AS_IS} If nothing needs fixing, return the text unchanged. Reply with only the revised \
+Markdown: no preamble, no notes, no code fence around the whole reply."
+        ),
+        NoteAction::Summarize => "You summarize a student's study notes. Write two or three plain \
+sentences, under 60 words, in the note's own terms, saying what it covers and its key point. \
+Reply with the summary text only: no heading, no list, no quotes, no preamble."
+            .to_string(),
+        NoteAction::Diagram => "You turn a student's study notes into one Mermaid diagram of the \
+system or process they describe. Use a flowchart (`flowchart LR` or `flowchart TD`) unless a \
+sequence diagram clearly fits better. Use short labels taken from the note, at most about 12 \
+nodes, and put any label with punctuation in double quotes. Reply with only the Mermaid \
+source: no code fence, no explanation."
+            .to_string(),
+    };
+    let title = title.trim();
+    let user = if title.is_empty() {
+        markdown.to_string()
+    } else {
+        format!("Note title: {title}\n\n---\n\n{markdown}")
+    };
+    Prompt { system, user }
+}
+
+/// Cleans up a model's reply: drops a code fence wrapped round the whole
+/// answer (models add one despite being told not to) and outer blank lines.
+pub fn tidy_answer(action: NoteAction, answer: &str) -> String {
+    let trimmed = answer.trim();
+    let unfenced = strip_outer_fence(trimmed).unwrap_or(trimmed).trim();
+    match action {
+        NoteAction::Summarize => unfenced
+            .lines()
+            .map(str::trim)
+            .filter(|line| !line.is_empty())
+            .collect::<Vec<_>>()
+            .join(" ")
+            .trim_matches('"')
+            .to_string(),
+        NoteAction::CleanUp | NoteAction::Diagram => unfenced.to_string(),
+    }
+}
+
+/// The inside of a reply that is one fenced block (```` ```lang ... ``` ````).
+fn strip_outer_fence(text: &str) -> Option<&str> {
+    let rest = text.strip_prefix("```")?;
+    let body = rest.strip_suffix("```")?;
+    let (_lang, inside) = body.split_once('\n')?;
+    // A fence inside means the reply is several blocks, not one wrapped block.
+    (!inside.contains("\n```")).then_some(inside)
+}
+
 // ---------------------------------------------------------------- Claude Code
 
 /// Finds the `claude` CLI: `$ATLAS_CLAUDE`, then `PATH`, then the places its
@@ -357,6 +434,40 @@ pub async fn openrouter_models(base: &str) -> Result<Vec<AiModel>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn note_prompts_carry_the_title_and_material() {
+        let prompt = note_prompt(
+            NoteAction::CleanUp,
+            "Chat app",
+            "Each phone keeps a socket.",
+        );
+        assert!(prompt.system.contains("wiki links"));
+        assert!(prompt.user.starts_with("Note title: Chat app"));
+        assert!(prompt.user.ends_with("Each phone keeps a socket."));
+        assert_eq!(note_prompt(NoteAction::Diagram, " ", "x").user, "x");
+    }
+
+    #[test]
+    fn answers_lose_a_wrapping_fence_but_keep_inner_ones() {
+        let wrapped = "```mermaid\nflowchart LR\n  A --> B\n```";
+        assert_eq!(
+            tidy_answer(NoteAction::Diagram, wrapped),
+            "flowchart LR\n  A --> B"
+        );
+        let markdown = "```markdown\n# Notes\n\nText.\n```\n";
+        assert_eq!(
+            tidy_answer(NoteAction::CleanUp, markdown),
+            "# Notes\n\nText."
+        );
+        let two_blocks = "```js\na()\n```\n\nText\n\n```js\nb()\n```";
+        assert_eq!(tidy_answer(NoteAction::CleanUp, two_blocks), two_blocks);
+        let summary = "\n\"Phones keep a socket.\nMessages fan out.\"\n";
+        assert_eq!(
+            tidy_answer(NoteAction::Summarize, summary),
+            "Phones keep a socket. Messages fan out."
+        );
+    }
 
     #[test]
     fn model_names_must_be_plain_ids() {

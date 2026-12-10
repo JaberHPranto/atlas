@@ -6,6 +6,7 @@ import type {
   Backlink,
   Capture,
   Note,
+  NoteAction,
   NoteKind,
   NoteSummary,
   SearchHit,
@@ -27,6 +28,7 @@ export type {
   Capture,
   Frontmatter,
   Note,
+  NoteAction,
   NoteKind,
   NoteSummary,
   SearchHit,
@@ -46,6 +48,15 @@ export interface VaultApi {
   aiConfigure: (ai: AiSettings) => Promise<AiStatus>;
   /** The models OpenRouter offers. */
   aiModels: () => Promise<AiModel[]>;
+  /**
+   * Cleans up, summarizes or draws a diagram of `markdown` (a note or part of
+   * one). Resolves to the proposal: Markdown, a summary, or Mermaid source.
+   */
+  aiNote: (
+    action: NoteAction,
+    title: string,
+    markdown: string
+  ) => Promise<string>;
   /** Stores the OpenRouter key in the keychain (null forgets it). The key never comes back. */
   aiSetKey: (key: string | null) => Promise<AiStatus>;
   /** The AI settings and whether the chosen provider can answer. */

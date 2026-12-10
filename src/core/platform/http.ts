@@ -46,6 +46,8 @@ async function call<T>(
 export const httpVault: VaultApi = {
   aiConfigure: (ai) => call("ai_configure", { ai }),
   aiModels: () => call("ai_models"),
+  aiNote: (action, title, markdown) =>
+    call("ai_note", { action, title, markdown }),
   aiSetKey: (key) => call("ai_set_key", { key }),
   aiStatus: () => call("ai_status"),
   aiTest: () => call("ai_test"),

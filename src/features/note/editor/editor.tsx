@@ -1,6 +1,7 @@
 import type { Editor as TiptapEditor } from "@tiptap/core";
 import { EditorContent, useEditor } from "@tiptap/react";
 import { useEffect, useRef } from "react";
+import { ReviewControls } from "../ai/review-controls";
 import { BlockHandle } from "./block-handle";
 import { BubbleToolbar } from "./bubble-toolbar";
 import { editorExtensions } from "./extensions";
@@ -85,6 +86,7 @@ export function Editor({ markdown, notePath, onChange, onReady }: EditorProps) {
       <EditorContent editor={editor} />
       <BubbleToolbar editor={editor} />
       <TableToolbar editor={editor} />
+      <ReviewControls editor={editor} />
     </div>
   );
 }

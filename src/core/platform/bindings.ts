@@ -85,6 +85,23 @@ export type Note = { summary: NoteSummary; front: Frontmatter;
  */
 body: string }
 
+/**
+ * What to do with a note (or the part of it the user selected).
+ */
+export type NoteAction = 
+/**
+ * The same note with typos fixed, repeats merged and lists tidied.
+ */
+"cleanUp" | 
+/**
+ * Two or three sentences for the top of the note.
+ */
+"summarize" | 
+/**
+ * One Mermaid diagram of what the note describes.
+ */
+"diagram"
+
 export type NoteKind = 
 /**
  * Also what an unknown `kind:` (from another app) reads as.

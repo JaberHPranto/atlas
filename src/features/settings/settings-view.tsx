@@ -51,6 +51,11 @@ const SHORTCUTS: [string, string][] = [
   ["[[", "Link to another note"],
   [":", "Insert an emoji"],
   ["Ctrl D", "Duplicate the current block"],
+  ["Ctrl J", "AI: clean up, summarize or diagram the note (or the selection)"],
+  [
+    "Enter / Backspace",
+    "Keep or undo the AI change in focus; arrows move, Esc discards the rest",
+  ],
   ["Alt T", "Timestamp at the video's current time (video notes)"],
   ["Alt S", "Capture the video frame into the note (video notes)"],
 ];

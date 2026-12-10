@@ -11,6 +11,7 @@ import type {
   AiSettings,
   AiStatus,
   Frontmatter,
+  NoteAction,
   NoteKind,
   NoteSummary,
   SearchHit,
@@ -123,6 +124,22 @@ const MOCK_MODELS: AiModel[] = [
   { id: "google/gemini-2.5-pro", name: "Google: Gemini 2.5 Pro" },
   { id: "openai/gpt-5", name: "OpenAI: GPT-5" },
 ];
+
+/** Stand-in answers for the AI note actions, enough to exercise the review. */
+function mockNoteAction(action: NoteAction, markdown: string): string {
+  if (action === "summarize") {
+    return "A short summary of this note, written by the mock AI.";
+  }
+  if (action === "diagram") {
+    return "flowchart LR\n  Note --> Diagram";
+  }
+  return markdown
+    .replaceAll("recieve", "receive")
+    .replaceAll("teh ", "the ")
+    .replaceAll(MOCK_DOUBLE_SPACE, " ");
+}
+
+const MOCK_DOUBLE_SPACE = / {2,}/gu;
 
 export function createMockVault(): VaultApi {
   const ai: { settings: AiSettings; hasKey: boolean } = {
@@ -605,6 +622,10 @@ export function createMockVault(): VaultApi {
         return aiStatus();
       }),
     aiModels: () => later(() => MOCK_MODELS),
+    aiNote: (action, _title, markdown) =>
+      new Promise((resolve) => setTimeout(resolve, 400)).then(() =>
+        mockNoteAction(action, markdown)
+      ),
     aiTest: () =>
       later(() =>
         aiStatus().ready
