@@ -100,19 +100,32 @@ pub async fn install_ytdlp(bin_dir: &Path) -> Result<PathBuf> {
     Ok(target)
 }
 
-/// Runs yt-dlp with `args` and returns what it printed. Blocking: call it
-/// from a blocking task. Output is read on its own threads while waiting, so a
-/// large answer (`-J` prints hundreds of KB) can't fill the pipe and hang it.
-pub(crate) fn run_ytdlp<I, S>(ytdlp: &Path, args: I) -> Result<String>
-where
-    I: IntoIterator<Item = S>,
-    S: AsRef<std::ffi::OsStr>,
-{
+/// Runs yt-dlp for `video_id` and parses the best caption track it wrote.
+/// Blocking: call it from a blocking task.
+pub fn fetch(ytdlp: &Path, video_id: &str) -> Result<Transcript> {
+    let work = tempfile::tempdir()?;
+    let output_template = work.path().join("%(id)s.%(ext)s");
     let mut command = Command::new(ytdlp);
     command
-        .args(args)
+        .args([
+            "--skip-download",
+            "--write-subs",
+            "--write-auto-subs",
+            // English first, else captions in the video's own language.
+            "--sub-langs",
+            "en.*,en,.*-orig",
+            "--sub-format",
+            "json3/vtt/best",
+            "--no-playlist",
+            "--no-warnings",
+            "--no-progress",
+            "-o",
+        ])
+        .arg(&output_template)
+        .arg("--")
+        .arg(crate::youtube::watch_url(video_id))
         .stdin(Stdio::null())
-        .stdout(Stdio::piped())
+        .stdout(Stdio::null())
         .stderr(Stdio::piped());
     #[cfg(windows)]
     {
@@ -123,27 +136,6 @@ where
     let mut child = command
         .spawn()
         .map_err(|e| AppError::Io(format!("couldn't run yt-dlp: {e}")))?;
-    let read_all = |pipe: Option<Box<dyn std::io::Read + Send>>| {
-        std::thread::spawn(move || {
-            let mut text = String::new();
-            if let Some(mut pipe) = pipe {
-                let _ = pipe.read_to_string(&mut text);
-            }
-            text
-        })
-    };
-    let stdout = read_all(
-        child
-            .stdout
-            .take()
-            .map(|p| Box::new(p) as Box<dyn std::io::Read + Send>),
-    );
-    let stderr = read_all(
-        child
-            .stderr
-            .take()
-            .map(|p| Box::new(p) as Box<dyn std::io::Read + Send>),
-    );
     let started = Instant::now();
     let status = loop {
         if let Some(status) = child.try_wait()? {
@@ -155,40 +147,14 @@ where
         }
         std::thread::sleep(Duration::from_millis(150));
     };
-    let stdout = stdout.join().unwrap_or_default();
-    let stderr = stderr.join().unwrap_or_default();
+    let mut stderr = String::new();
+    if let Some(mut pipe) = child.stderr.take() {
+        use std::io::Read;
+        let _ = pipe.read_to_string(&mut stderr);
+    }
     if !status.success() {
         return Err(explain_failure(&stderr));
     }
-    Ok(stdout)
-}
-
-/// Runs yt-dlp for `video_id` and parses the best caption track it wrote.
-/// Blocking: call it from a blocking task.
-pub fn fetch(ytdlp: &Path, video_id: &str) -> Result<Transcript> {
-    let work = tempfile::tempdir()?;
-    let output_template = work.path().join("%(id)s.%(ext)s");
-    let mut args: Vec<std::ffi::OsString> = [
-        "--skip-download",
-        "--write-subs",
-        "--write-auto-subs",
-        // English first, else captions in the video's own language.
-        "--sub-langs",
-        "en.*,en,.*-orig",
-        "--sub-format",
-        "json3/vtt/best",
-        "--no-playlist",
-        "--no-warnings",
-        "--no-progress",
-        "-o",
-    ]
-    .iter()
-    .map(Into::into)
-    .collect();
-    args.push(output_template.into_os_string());
-    args.push("--".into());
-    args.push(crate::youtube::watch_url(video_id).into());
-    run_ytdlp(ytdlp, &args)?;
     let (language, file) = pick_track(work.path(), video_id).ok_or_else(|| {
         AppError::NotFound("this video has no captions to use as a transcript".into())
     })?;
@@ -211,7 +177,7 @@ pub fn fetch(ytdlp: &Path, video_id: &str) -> Result<Transcript> {
     })
 }
 
-pub(crate) fn explain_failure(stderr: &str) -> AppError {
+fn explain_failure(stderr: &str) -> AppError {
     let lower = stderr.to_lowercase();
     let message = if lower.contains("private video") || lower.contains("video unavailable") {
         "this video is private or unavailable".to_owned()

@@ -12,7 +12,6 @@ import type {
   TreeNode,
   VaultInfo,
   VideoInfo,
-  VideoStreams,
   YtDlpStatus,
 } from "./bindings";
 
@@ -32,7 +31,6 @@ export type {
   TreeNode,
   VaultInfo,
   VideoInfo,
-  VideoStreams,
   YtDlpStatus,
 } from "./bindings";
 
@@ -86,15 +84,6 @@ export interface VaultApi {
   /** The note a `[[link]]` target points to, or null if none matches yet. */
   resolveLink: (target: string) => Promise<NoteSummary | null>;
   save: (path: string, body: string) => Promise<NoteSummary>;
-  /**
-   * Saves a frame the app drew itself (PNG, base64, no `data:` prefix)
-   * beside the note at `notePath`.
-   */
-  saveFrame: (
-    notePath: string,
-    pngBase64: string,
-    seconds: number
-  ) => Promise<Capture>;
   search: (query: string, limit: number) => Promise<SearchHit[]>;
   /** Sets a note's kind and tags; tags come back cleaned (no `#`, no duplicates). */
   setMeta: (
@@ -111,10 +100,5 @@ export interface VaultApi {
   /** Moves a note or folder to the vault's trash. */
   trash: (path: string) => Promise<void>;
   tree: () => Promise<TreeNode[]>;
-  /**
-   * Direct streams for a YouTube video, served locally: for playing it in
-   * Atlas's own player where YouTube's player won't play.
-   */
-  videoStreams: (url: string) => Promise<VideoStreams>;
   ytDlpStatus: () => Promise<YtDlpStatus>;
 }

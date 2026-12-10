@@ -1,15 +1,12 @@
 import type { Editor } from "@tiptap/core";
 import { useEffect, useState } from "react";
-import { prefersDirectVideo } from "@/core/platform";
-import { useCaptureFrame, useSaveFrame } from "@/core/vault/queries";
+import { useCaptureFrame } from "@/core/vault/queries";
 import { formatTime, watchUrl } from "@/core/video/youtube";
 import { cx } from "@/design";
 import {
   insertIntoNote,
   insertTimestamp,
 } from "../editor/extensions/timestamp";
-import { DirectPlayer } from "./direct-player";
-import type { StudyPlayer } from "./player";
 import { YouTubePlayer } from "./player";
 import { SnapshotGrid, useSnapshots } from "./snapshots";
 import { TranscriptPanel } from "./transcript-panel";
@@ -25,41 +22,19 @@ type Tab = "transcript" | "snapshots";
 
 /** The study column beside a video note: the player, then Transcript and Snapshots as tabs. */
 export function VideoPane({ videoId, notePath, editor }: VideoPaneProps) {
-  const [player] = useState<StudyPlayer>(() =>
-    prefersDirectVideo()
-      ? new DirectPlayer(videoId)
-      : new YouTubePlayer(videoId)
-  );
+  const [player] = useState(() => new YouTubePlayer(videoId));
   const [tab, setTab] = useState<Tab>("transcript");
   const capture = useCaptureFrame(notePath);
-  const saveFrame = useSaveFrame(notePath);
   const snapshots = useSnapshots(editor);
 
-  const capturing = capture.isPending || saveFrame.isPending;
-  const failed = capture.error ?? saveFrame.error;
-
   const captureFrame = () => {
-    if (!editor || capturing) {
-      return;
-    }
-    const seconds = player.currentTime();
-    const insert = ({ src }: { src: string }) =>
-      insertIntoNote(editor, {
-        type: "image",
-        attrs: { src, alt: formatTime(seconds) },
-      });
-    // Atlas's own player hands over the exact frame; YouTube's is captured from the screen.
-    const png = player.grabFrame?.();
-    if (png) {
-      saveFrame.mutate({ pngBase64: png, seconds }, { onSuccess: insert });
-      return;
-    }
     const frame = document
       .querySelector("[data-video-frame]")
       ?.getBoundingClientRect();
-    if (!frame) {
+    if (!(frame && editor) || capture.isPending) {
       return;
     }
+    const seconds = player.currentTime();
     capture.mutate(
       {
         rect: {
@@ -72,7 +47,13 @@ export function VideoPane({ videoId, notePath, editor }: VideoPaneProps) {
         },
         seconds,
       },
-      { onSuccess: insert }
+      {
+        onSuccess: ({ src }) =>
+          insertIntoNote(editor, {
+            type: "image",
+            attrs: { src, alt: formatTime(seconds) },
+          }),
+      }
     );
   };
 
@@ -104,7 +85,7 @@ export function VideoPane({ videoId, notePath, editor }: VideoPaneProps) {
     >
       <div>
         <VideoPlayer
-          capturing={capturing}
+          capturing={capture.isPending}
           onCapture={captureFrame}
           onTimestamp={(seconds) => {
             if (editor) {
@@ -113,9 +94,9 @@ export function VideoPane({ videoId, notePath, editor }: VideoPaneProps) {
           }}
           player={player}
         />
-        {failed ? (
+        {capture.isError ? (
           <p className="text-coral mt-2 text-xs" role="alert">
-            Couldn't capture: {failed.message}
+            Couldn't capture: {capture.error.message}
           </p>
         ) : null}
       </div>
