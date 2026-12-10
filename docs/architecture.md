@@ -77,6 +77,12 @@ opens it), with a picture of it beside it, `<name>.excalidraw.svg`, rewritten on
 - A video note has its own sketch board, `_attachments/<note name>/Sketch.excalidraw`, made the
   first time the note switches to Board (Alt B). The video stays mounted (hidden) so it keeps
   playing; "Snapshot into note" saves the board as a PNG capture at the video's current time.
+- Every board's Library panel has the Atlas wireframe shapes (`src/features/board/wireframes.ts`):
+  buttons, a text field, checkbox, toggle, avatar, image, card, list, nav bar, tabs, dialog,
+  a browser window and a phone. They're built in code, so nothing is saved per board.
+- Notes draw ```` ```mermaid ```` blocks (`/diagram`) with Mermaid, loaded only when one appears,
+  themed from the Atlas tokens with `securityLevel: "strict"`. The source shows while the
+  cursor is in the block; the file keeps the plain fenced block.
 - Excalidraw loads only when a board opens. Its fonts are served by Atlas
   (`/excalidraw/fonts/`); the 13 MB CJK font is left out.
 

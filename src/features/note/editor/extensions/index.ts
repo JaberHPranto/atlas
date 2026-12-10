@@ -1,5 +1,4 @@
 import type { Extensions } from "@tiptap/core";
-import { CodeBlockLowlight } from "@tiptap/extension-code-block-lowlight";
 import { Highlight } from "@tiptap/extension-highlight";
 import { TaskItem, TaskList } from "@tiptap/extension-list";
 import { TableKit } from "@tiptap/extension-table";
@@ -8,6 +7,7 @@ import { Markdown } from "@tiptap/markdown";
 import StarterKit from "@tiptap/starter-kit";
 import { common, createLowlight } from "lowlight";
 import { BlockShortcuts } from "./block-shortcuts";
+import { CodeBlock } from "./code-block";
 import { EmojiPicker } from "./emoji-picker";
 import { NoteContext, NoteImage } from "./note-image";
 import { SlashCommand } from "./slash-command";
@@ -35,7 +35,7 @@ export function editorExtensions(): Extensions {
       dropcursor: { color: "var(--aqua)", width: 2 },
       link: { openOnClick: false, autolink: true, defaultProtocol: "https" },
     }),
-    CodeBlockLowlight.configure({ lowlight, defaultLanguage: null }),
+    CodeBlock.configure({ lowlight, defaultLanguage: null }),
     TaskList,
     TaskItem.configure({ nested: true }),
     Highlight,

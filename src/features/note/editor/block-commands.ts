@@ -2,6 +2,7 @@ import {
   CanvasIcon,
   CheckListIcon,
   CodeIcon,
+  FlowchartIcon,
   Heading01Icon,
   Heading02Icon,
   Heading03Icon,
@@ -15,6 +16,7 @@ import {
 } from "@hugeicons/core-free-icons";
 import type { IconSvgElement } from "@hugeicons/react";
 import type { ChainedCommands, Editor, Range } from "@tiptap/core";
+import { DIAGRAM_STARTER } from "./extensions/code-block";
 import { startNoteBoard } from "./extensions/note-board";
 
 export interface BlockCommand {
@@ -121,6 +123,20 @@ export const BLOCK_COMMANDS: BlockCommand[] = [
     icon: Table01Icon,
     keywords: ["grid", "columns", "rows", "compare"],
     apply: (c) => c.insertTable({ rows: 3, cols: 3, withHeaderRow: true }),
+    insertOnly: true,
+  },
+  {
+    id: "diagram",
+    title: "Diagram",
+    description: "A Mermaid diagram: flowchart, sequence, class…",
+    icon: FlowchartIcon,
+    keywords: ["mermaid", "flowchart", "sequence", "chart", "graph"],
+    apply: (c) =>
+      c.insertContent({
+        type: "codeBlock",
+        attrs: { language: "mermaid" },
+        content: [{ type: "text", text: DIAGRAM_STARTER }],
+      }),
     insertOnly: true,
   },
   {

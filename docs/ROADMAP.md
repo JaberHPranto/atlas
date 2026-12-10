@@ -42,7 +42,7 @@ and decisions live in the SRS doc; this file tracks build order.
 - [x] Notes keep their picture links when boards, pictures or the notes themselves move;
       boards in the command palette
 - [x] Sketch beside a video note: Video / Board switch (Alt B), snapshot into the note
-- [ ] Mermaid blocks in the editor; static wireframe shape library
+- [x] Mermaid blocks in the editor (`/diagram`); wireframe shapes in the board Library
 
 ## M4 · AI and capture (R10–R13, R17)
 

@@ -28,6 +28,7 @@ import { vault } from "@/core/platform";
 import { announceBoardSaved } from "@/core/ui/requests";
 import type { SaveStatus } from "@/core/vault/use-autosave";
 import { useAutosave } from "@/core/vault/use-autosave";
+import { wireframeLibrary } from "./wireframes";
 
 interface Snapshot {
   appState: AppState;
@@ -167,6 +168,8 @@ export default function BoardCanvas({
           files: initial.files,
           appState: { ...initial.appState, theme },
           scrollToContent: true,
+          // Wireframe shapes in the Library panel, ready to drag in.
+          libraryItems: wireframeLibrary(),
         }}
         onChange={(elements, appState, files) => {
           const version = versionOf(elements, files);

@@ -486,3 +486,51 @@
 .atlas-prose .note-board-edit:hover {
   background: var(--hover);
 }
+
+/* A ```mermaid block: the drawn diagram in a card; the source shows above
+   it while the cursor is inside (code-block.tsx). */
+.atlas-prose .note-code {
+  position: relative;
+}
+.atlas-prose .note-code-hidden {
+  display: none;
+}
+.atlas-prose .note-code-label {
+  position: absolute;
+  top: 8px;
+  right: 12px;
+  font: 500 11px / 1 var(--font-mono);
+  color: var(--text-faint);
+}
+.atlas-prose .note-diagram {
+  display: flex;
+  justify-content: center;
+  width: 100%;
+  padding: 20px 16px;
+  margin-top: 8px;
+  cursor: text;
+  background: transparent;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+.atlas-prose .note-diagram:hover {
+  border-color: var(--line-strong);
+}
+.atlas-prose .note-diagram svg {
+  max-width: 100%;
+  height: auto;
+}
+.atlas-prose .note-diagram-error {
+  padding: 8px 12px;
+  margin-top: 8px;
+  font-size: 12.5px;
+  line-height: 18px;
+  color: var(--coral);
+  background: var(--raised);
+  border-radius: 8px;
+}
+.atlas-prose .note-diagram-empty {
+  margin-top: 8px;
+  font-size: 13px;
+  color: var(--text-faint);
+}
