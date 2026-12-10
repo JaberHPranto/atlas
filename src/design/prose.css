@@ -133,6 +133,11 @@
   outline-offset: 2px;
   border-radius: 6px;
 }
+/* A picture outlines its own card instead (the block also holds the padding
+   that keeps the next line on the rules). */
+.atlas-prose > [data-layout].ProseMirror-selectednode {
+  outline: none;
+}
 /* biome-ignore lint/suspicious/useBaseline: the only target is Chrome, which supports it */
 .atlas-prose ::selection {
   background: var(--soft-aqua);
@@ -283,36 +288,100 @@
   color: #8a6100;
 }
 
-/* Images and frame captures: rounded, never wider than the page. */
+/* Images and frame captures sit in a card: the picture, then (captures only)
+   a caption bar with the time. A full-width one is padded to whole lines by
+   note-image.tsx; a small one is five lines tall, so text keeps to the rules. */
 .atlas-prose .note-image {
   position: relative;
-  width: fit-content;
-  margin: 0.9rem 0;
+  margin: 0;
 }
-.atlas-prose .note-image img {
-  display: block;
+.atlas-prose .note-image-card {
+  position: relative;
+  box-sizing: border-box;
+  width: fit-content;
   max-width: 100%;
+  padding: 4px;
+  margin: 0;
+  background: var(--raised);
   border: 1px solid var(--line);
   border-radius: 12px;
+}
+.atlas-prose .note-image-card:not(.note-image-plain) {
+  width: 100%;
+}
+.atlas-prose .note-image-plain {
+  padding-bottom: 4px;
 }
 .atlas-prose .note-image-selected {
   outline: 2px solid var(--aqua);
   outline-offset: 2px;
 }
-.atlas-prose .note-image-play {
-  position: absolute;
-  bottom: 10px;
-  left: 10px;
-  display: inline-flex;
-  gap: 4px;
+.atlas-prose .note-image img {
+  display: block;
+  max-width: 100%;
+  border-radius: 8px;
+}
+.atlas-prose .note-image-caption {
+  display: flex;
+  gap: 8px;
   align-items: center;
-  padding: 2px 8px;
-  font-family: var(--font-mono);
-  font-size: 12px;
+  height: 32px;
+  padding: 0 4px 0 2px;
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--text-muted);
+}
+.atlas-prose .note-image-play {
+  display: inline-flex;
+  flex-shrink: 0;
+  gap: 5px;
+  align-items: center;
+  height: 24px;
+  padding: 0 9px;
+  font: 500 12px / 1 var(--font-mono);
   color: var(--butter);
   cursor: pointer;
-  background: rgb(14 16 21 / 0.72);
+  background: color-mix(in srgb, var(--butter) 14%, transparent);
+  border: 0;
   border-radius: 999px;
+}
+.atlas-prose .note-image-play:hover {
+  background: color-mix(in srgb, var(--butter) 24%, transparent);
+}
+[data-theme="light"] .atlas-prose .note-image-play {
+  color: #8a6100;
+  background: rgb(138 97 0 / 0.1);
+}
+.atlas-prose .note-image-caption-input {
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  text-overflow: ellipsis;
+  font: inherit;
+  color: var(--text-muted);
+  outline: none;
+  background: transparent;
+  border: 0;
+}
+.atlas-prose .note-image-caption-input:focus {
+  color: var(--text);
+}
+/* The caption prompt shows only when it can be used: on hover or focus. */
+.atlas-prose .note-image-caption-input::placeholder {
+  color: transparent;
+}
+.atlas-prose .note-image-caption-input:focus::placeholder {
+  color: var(--text-faint);
+}
+.atlas-prose .note-image-card:hover .note-image-caption-input::placeholder {
+  color: var(--text-faint);
+}
+.atlas-prose .note-image-clip {
+  position: absolute;
+  top: -7px;
+  left: 20px;
+  z-index: 1;
+  color: var(--text-muted);
 }
 
 /* Picture layouts (see image-layout.ts). A small one floats left and the
@@ -323,12 +392,18 @@
 }
 .atlas-prose > [data-layout="small"] {
   float: left;
-  width: min(240px, 46%);
-  margin: 6px 20px 10px 0;
+  width: 220px;
+  height: 160px;
+  margin: 0 16px 0 0;
 }
-.atlas-prose > [data-layout="small"] .note-image {
+.atlas-prose > [data-layout="small"] .note-image,
+.atlas-prose > [data-layout="small"] .note-image-card {
   width: 100%;
-  margin: 0;
+  height: 100%;
+}
+.atlas-prose > [data-layout="small"] .note-image-card {
+  display: flex;
+  flex-direction: column;
 }
 .atlas-prose > [data-layout="small"] + :not(p),
 .atlas-prose > [data-layout="small"] + p + * {
@@ -336,7 +411,9 @@
 }
 .atlas-prose .note-image-open {
   display: block;
+  flex: 1;
   width: 100%;
+  min-height: 0;
   padding: 0;
   cursor: zoom-in;
   background: none;
@@ -344,12 +421,22 @@
 }
 .atlas-prose .note-image-open img {
   width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.atlas-prose .note-image-card:not(.note-image-plain) .note-image-frame img {
+  width: 100%;
+}
+/* A small capture's time reads as a label, not a button, beside its caption. */
+.atlas-prose > [data-layout="small"] .note-image-play {
+  padding: 0 4px;
+  background: transparent;
 }
 /* A narrow note column (beside a video, in a small window) has no room for
    text beside a picture: stack it above, still at its small size. */
 @container (max-width: 420px) {
   .atlas-prose > [data-layout="small"] {
     float: none;
-    margin: 6px 0 10px;
+    margin: 0 0 32px;
   }
 }

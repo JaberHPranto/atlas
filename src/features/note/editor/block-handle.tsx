@@ -13,13 +13,16 @@ import { NodeSelection } from "@tiptap/pm/state";
 import type { EditorView } from "@tiptap/pm/view";
 import type { DragEvent } from "react";
 import { useEffect, useRef, useState } from "react";
-import { parseTime } from "@/core/video/youtube";
 import type { MenuItem } from "@/design";
 import { ContextMenu, Icon } from "@/design";
 import { activePlayer } from "../video/player";
 import { BLOCK_COMMANDS } from "./block-commands";
 import type { ImageLayout } from "./extensions/image-layout";
-import { imageLayout, titleForLayout } from "./extensions/image-layout";
+import {
+  imageLayout,
+  readCaptureAlt,
+  titleForLayout,
+} from "./extensions/image-layout";
 import { OPEN_IMAGE_EVENT } from "./extensions/note-image";
 
 interface HoveredBlock {
@@ -58,7 +61,7 @@ function imageMenu(editor: Editor, pos: number): MenuItem[] {
   }
   const alt = (node.attrs.alt as string | null) ?? null;
   const current = imageLayout(alt, (node.attrs.title as string | null) ?? null);
-  const seconds = alt ? parseTime(alt) : null;
+  const capture = readCaptureAlt(alt);
   const setLayout = (layout: ImageLayout) =>
     editor
       .chain()
@@ -87,12 +90,12 @@ function imageMenu(editor: Editor, pos: number): MenuItem[] {
         editor.view.nodeDOM(pos)?.dispatchEvent(new Event(OPEN_IMAGE_EVENT)),
     },
   ];
-  if (seconds !== null) {
+  if (capture) {
     items.push({
-      label: `Play from ${alt}`,
+      label: `Play from ${capture.time}`,
       icon: PlayIcon,
       disabled: activePlayer() === null,
-      onSelect: () => activePlayer()?.seek(seconds),
+      onSelect: () => activePlayer()?.seek(capture.seconds),
     });
   }
   return items;

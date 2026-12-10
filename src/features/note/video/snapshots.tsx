@@ -1,6 +1,6 @@
 import type { Editor } from "@tiptap/core";
 import { useEditorState } from "@tiptap/react";
-import { parseTime } from "@/core/video/youtube";
+import { readCaptureAlt } from "../editor/extensions/image-layout";
 import { useImageUrl } from "../editor/extensions/note-image";
 import type { YouTubePlayer } from "./player";
 
@@ -16,10 +16,14 @@ function snapshotsOf(editor: Editor | null): Snapshot[] {
   const found: Snapshot[] = [];
   editor?.state.doc.descendants((node, pos) => {
     if (node.type.name === "image") {
-      const label = String(node.attrs.alt ?? "");
-      const seconds = parseTime(label);
-      if (seconds !== null) {
-        found.push({ pos, src: String(node.attrs.src), label, seconds });
+      const capture = readCaptureAlt((node.attrs.alt as string | null) ?? null);
+      if (capture) {
+        found.push({
+          pos,
+          src: String(node.attrs.src),
+          label: capture.time,
+          seconds: capture.seconds,
+        });
       }
     }
   });

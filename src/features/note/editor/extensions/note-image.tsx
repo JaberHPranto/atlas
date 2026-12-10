@@ -3,14 +3,14 @@ import { Extension } from "@tiptap/core";
 import { Image } from "@tiptap/extension-image";
 import type { NodeViewProps } from "@tiptap/react";
 import { NodeViewWrapper, ReactNodeViewRenderer } from "@tiptap/react";
-import { useEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { vault } from "@/core/platform";
 import { resolveNoteRelative } from "@/core/vault/paths";
 import { useVaultInfo } from "@/core/vault/queries";
-import { parseTime } from "@/core/video/youtube";
 import { cx, Icon } from "@/design";
 import { activePlayer } from "../../video/player";
-import { imageLayout } from "./image-layout";
+import type { CaptureAlt } from "./image-layout";
+import { captureAlt, imageLayout, readCaptureAlt } from "./image-layout";
 
 /** Which note the editor shows, so relative image paths can be resolved. */
 export const NoteContext = Extension.create<object, { path: string }>({
@@ -33,7 +33,83 @@ export function useImageUrl(notePath: string, src: string): string {
 /** Asks the image node view at `dom` to open its full-size view (from the block menu). */
 export const OPEN_IMAGE_EVENT = "atlas:open-image";
 
-function NoteImageView({ node, editor, selected }: NodeViewProps) {
+/** Note lines are this tall; blocks keep to whole lines (prose.css). */
+const LINE = 32;
+
+/** A paperclip, for small captures "clipped" to the page. Decorative. */
+function Paperclip() {
+  return (
+    <svg
+      aria-hidden="true"
+      className="note-image-clip"
+      fill="none"
+      height="30"
+      stroke="currentColor"
+      strokeLinecap="round"
+      strokeWidth="1.6"
+      viewBox="0 0 14 30"
+      width="14"
+    >
+      <path d="M10 9 V23 a3 3 0 0 1 -6 0 V6 a5 5 0 0 1 10 0 V22" />
+    </svg>
+  );
+}
+
+/** The caption under a capture: its time (plays from there) and a caption. */
+function CaptureCaption({
+  capture,
+  onPlay,
+  onCaption,
+}: {
+  capture: CaptureAlt;
+  onPlay: () => void;
+  onCaption: (caption: string) => void;
+}) {
+  const [draft, setDraft] = useState(capture.caption);
+  useEffect(() => setDraft(capture.caption), [capture.caption]);
+  const commit = () => {
+    if (draft.trim() !== capture.caption) {
+      onCaption(draft);
+    }
+  };
+  return (
+    <figcaption className="note-image-caption" contentEditable={false}>
+      <button
+        className="note-image-play"
+        onClick={onPlay}
+        title="Play the video from this frame"
+        type="button"
+      >
+        <Icon icon={PlayIcon} size={11} />
+        {capture.time}
+      </button>
+      <input
+        aria-label={`Caption for the capture at ${capture.time}`}
+        className="note-image-caption-input"
+        maxLength={200}
+        onBlur={commit}
+        onChange={(event) => setDraft(event.target.value)}
+        onKeyDown={(event) => {
+          if (event.key === "Enter") {
+            event.currentTarget.blur();
+          } else if (event.key === "Escape") {
+            setDraft(capture.caption);
+            event.currentTarget.blur();
+          }
+        }}
+        placeholder="Add a caption"
+        value={draft}
+      />
+    </figcaption>
+  );
+}
+
+function NoteImageView({
+  node,
+  editor,
+  selected,
+  updateAttributes,
+}: NodeViewProps) {
   const { src, alt, title } = node.attrs as {
     src: string;
     alt: string | null;
@@ -44,8 +120,8 @@ function NoteImageView({ node, editor, selected }: NodeViewProps) {
   ).noteContext;
   const url = useImageUrl(storage?.path ?? "", src);
   const layout = imageLayout(alt, title);
-  // A capture's alt text is its time: its play button seeks the video there.
-  const seconds = alt ? parseTime(alt) : null;
+  // A capture's alt text starts with its time: the play button seeks there.
+  const capture = readCaptureAlt(alt);
   const wrapper = useRef<HTMLDivElement>(null);
   const viewer = useRef<HTMLDialogElement>(null);
 
@@ -56,11 +132,36 @@ function NoteImageView({ node, editor, selected }: NodeViewProps) {
     return () => el?.removeEventListener(OPEN_IMAGE_EVENT, open);
   }, []);
 
+  // Pad a full-width picture to whole lines, so the text after it stays on
+  // the rules. (A small one has a fixed height of five lines.)
+  useLayoutEffect(() => {
+    const el = wrapper.current;
+    if (!el || layout === "small") {
+      return;
+    }
+    const snap = () => {
+      el.style.paddingBottom = "0px";
+      const rest = el.getBoundingClientRect().height % LINE;
+      el.style.paddingBottom = rest > 0.5 ? `${LINE - rest}px` : "0px";
+    };
+    const observer = new ResizeObserver(snap);
+    observer.observe(el.firstElementChild ?? el);
+    return () => {
+      observer.disconnect();
+      el.style.paddingBottom = "";
+    };
+  }, [layout]);
+
   const play = () => {
-    if (seconds !== null) {
-      activePlayer()?.seek(seconds);
+    if (capture) {
+      activePlayer()?.seek(capture.seconds);
     }
   };
+
+  const picture = (
+    // biome-ignore lint/correctness/useImageSize: sizes of pictures in notes aren't known; CSS sets the width
+    <img alt={alt ?? ""} draggable={false} loading="lazy" src={url} />
+  );
 
   return (
     <NodeViewWrapper
@@ -69,47 +170,39 @@ function NoteImageView({ node, editor, selected }: NodeViewProps) {
       data-layout={layout}
       ref={wrapper}
     >
-      {layout === "small" ? (
-        <button
-          aria-label={`Open ${alt ? `the capture at ${alt}` : "the picture"} full size`}
-          className="note-image-open"
-          contentEditable={false}
-          onClick={() => viewer.current?.showModal()}
-          type="button"
-        >
-          {/* biome-ignore lint/correctness/useImageSize: sizes of pictures in notes aren't known; CSS sets the width */}
-          <img
-            alt={alt ?? ""}
-            className={cx(selected && "note-image-selected")}
-            draggable={false}
-            loading="lazy"
-            src={url}
+      <figure
+        className={cx(
+          "note-image-card",
+          selected && "note-image-selected",
+          !capture && "note-image-plain"
+        )}
+      >
+        {capture && layout === "small" ? <Paperclip /> : null}
+        {layout === "small" ? (
+          <button
+            aria-label={`Open ${capture ? `the capture at ${capture.time}` : "the picture"} full size`}
+            className="note-image-open"
+            contentEditable={false}
+            onClick={() => viewer.current?.showModal()}
+            type="button"
+          >
+            {picture}
+          </button>
+        ) : (
+          <div className="note-image-frame">{picture}</div>
+        )}
+        {capture ? (
+          <CaptureCaption
+            capture={capture}
+            onCaption={(caption) =>
+              updateAttributes({ alt: captureAlt(capture.time, caption) })
+            }
+            onPlay={play}
           />
-        </button>
-      ) : (
-        // biome-ignore lint/correctness/useImageSize: sizes of pictures in notes aren't known; CSS caps the width
-        <img
-          alt={alt ?? ""}
-          className={cx(selected && "note-image-selected")}
-          draggable={false}
-          loading="lazy"
-          src={url}
-        />
-      )}
-      {seconds === null ? null : (
-        <button
-          className="note-image-play"
-          contentEditable={false}
-          onClick={play}
-          title="Play the video from this frame"
-          type="button"
-        >
-          <Icon icon={PlayIcon} size={11} />
-          {alt}
-        </button>
-      )}
+        ) : null}
+      </figure>
       <dialog
-        aria-label={alt ? `Capture at ${alt}` : "Picture"}
+        aria-label={capture ? `Capture at ${capture.time}` : "Picture"}
         className="m-auto max-h-[92vh] max-w-[92vw] bg-transparent p-0 backdrop:bg-black/80"
         contentEditable={false}
         onClick={(event) => {
@@ -128,7 +221,7 @@ function NoteImageView({ node, editor, selected }: NodeViewProps) {
             src={url}
           />
           <div className="flex gap-2">
-            {seconds === null ? null : (
+            {capture ? (
               <button
                 className="bg-butter text-ink h-9 rounded-full px-4 text-[13px] font-semibold"
                 onClick={() => {
@@ -137,9 +230,9 @@ function NoteImageView({ node, editor, selected }: NodeViewProps) {
                 }}
                 type="button"
               >
-                Play from {alt}
+                Play from {capture.time}
               </button>
-            )}
+            ) : null}
             <button
               className="border-line-strong text-text h-9 rounded-full border px-4 text-[13px] font-medium"
               onClick={() => viewer.current?.close()}

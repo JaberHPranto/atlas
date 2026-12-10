@@ -15,9 +15,40 @@ const TITLES: Record<ImageLayout, string> = {
   full: "full width",
 };
 
-/** Captures (alt text is a time) default to small; other pictures to full. */
+/** A video capture's alt text: its time, then an optional caption. */
+export interface CaptureAlt {
+  caption: string;
+  seconds: number;
+  /** The time as written, e.g. "3:00". */
+  time: string;
+}
+
+const CAPTION_SEPARATOR = " · ";
+const CAPTURE_ALT = /^(?<time>\S+)(?:\s+·\s*(?<caption>.*))?$/u;
+
+/**
+ * Reads a capture's alt text: `3:00` or `3:00 · Feedback page`. Null for any
+ * other picture. Keeping the caption in the alt text means it shows in other
+ * Markdown apps too.
+ */
+export function readCaptureAlt(alt: string | null): CaptureAlt | null {
+  const groups = CAPTURE_ALT.exec(alt?.trim() ?? "")?.groups;
+  const seconds = groups?.time ? parseTime(groups.time) : null;
+  if (!groups?.time || seconds === null) {
+    return null;
+  }
+  return { time: groups.time, seconds, caption: groups.caption?.trim() ?? "" };
+}
+
+/** The alt text for a capture at `time` with `caption` (none when blank). */
+export function captureAlt(time: string, caption: string): string {
+  const clean = caption.replaceAll(/\s+/gu, " ").trim();
+  return clean ? `${time}${CAPTION_SEPARATOR}${clean}` : time;
+}
+
+/** Captures default to small; other pictures to full. */
 const defaultLayout = (alt: string | null): ImageLayout =>
-  alt && parseTime(alt) !== null ? "small" : "full";
+  readCaptureAlt(alt) ? "small" : "full";
 
 export function imageLayout(
   alt: string | null,
