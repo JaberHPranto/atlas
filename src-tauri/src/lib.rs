@@ -5,6 +5,7 @@ mod capture;
 mod commands;
 mod error;
 mod settings;
+mod stream;
 mod transcript;
 mod vault;
 mod watcher;
@@ -45,6 +46,8 @@ fn specta_builder() -> Builder<tauri::Wry> {
             commands::ytdlp_install,
             commands::transcript_get,
             commands::frame_capture,
+            commands::video_streams,
+            commands::frame_save,
         ])
         .events(collect_events![watcher::VaultChanged])
 }
@@ -107,6 +110,9 @@ pub fn run() {
             app.manage(AppState {
                 vault: Mutex::new(vault),
                 watcher: Mutex::new(watching),
+                streams: stream::StreamProxy::start()
+                    .map_err(|err| eprintln!("atlas: video stream proxy unavailable: {err}"))
+                    .ok(),
             });
             Ok(())
         })

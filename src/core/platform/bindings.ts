@@ -217,6 +217,30 @@ async frameCapture(notePath: string, rect: CaptureRect, seconds: number) : Promi
     if(e instanceof Error) throw e;
     else return { status: "error", error: e  as any };
 }
+},
+/**
+ * Direct streams for the YouTube video at `url`, served from a local proxy.
+ * Used where YouTube's own player won't play (WebKitGTK on Linux).
+ */
+async videoStreams(url: string) : Promise<Result<VideoStreams, AppError>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("video_streams", { url }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * Saves a frame the app drew itself (its own player, PNG as base64) beside
+ * the note. Used where the page can read the video's pixels directly.
+ */
+async frameSave(notePath: string, pngBase64: string, seconds: number) : Promise<Result<Capture, AppError>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("frame_save", { notePath, pngBase64, seconds }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
 }
 }
 
@@ -344,6 +368,14 @@ url: string;
  * `None` when the lookup failed (offline, private video).
  */
 title: string | null; channel: string | null }
+/**
+ * Local URLs for a video's streams; `audio` is `None` when one file has both.
+ */
+export type VideoStreams = { video: string; audio: string | null; 
+/**
+ * Height of the video stream in pixels, when known (e.g. 1080).
+ */
+height: number | null }
 /**
  * Whether yt-dlp is available, and where.
  */

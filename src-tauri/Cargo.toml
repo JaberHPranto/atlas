@@ -28,10 +28,12 @@ specta-typescript = "0.0.9"
 tauri-specta = { version = "=2.0.0-rc.21", features = ["derive", "typescript"] }
 notify-debouncer-mini = "0.7.0"
 tauri-plugin-dialog = "2"
-reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls", "blocking"] }
 
 image = { version = "0.25", default-features = false, features = ["png"] }
 tokio = { version = "1", features = ["sync"] }
+tiny_http = "0.12"
+base64 = "0.22"
 
 # Frame capture: WebKitGTK's own snapshot on Linux (no PipeWire or screen-share
 # prompt), a screen region with xcap elsewhere.
