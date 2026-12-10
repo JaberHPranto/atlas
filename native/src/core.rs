@@ -8,7 +8,9 @@ use std::sync::{Arc, Mutex, Weak};
 
 use tokio::sync::broadcast;
 
+use crate::ai::{AiModel, AiProvider, AiSettings, AiStatus, Prompt, Route};
 use crate::error::{AppError, Result};
+use crate::secrets::Secrets;
 use crate::settings::Settings;
 use crate::transcript::{Transcript, YtDlpStatus};
 use crate::vault::index::{Backlink, NoteSummary, SearchHit};
@@ -67,6 +69,8 @@ pub struct Core {
     changes: broadcast::Sender<VaultChanged>,
     /// Itself, for the watcher's callback (weak, so dropping the core stops it).
     this: Weak<Core>,
+    /// API keys: the keychain, else a private file under the data folder.
+    secrets: Secrets,
 }
 
 impl Core {
@@ -87,11 +91,12 @@ impl Core {
             .ok();
         let opened = vault.is_some();
         let core = Arc::new_cyclic(|this| Self {
-            dirs,
             vault: Mutex::new(vault),
             watcher: Mutex::new(None),
             changes: broadcast::channel(64).0,
             this: this.clone(),
+            secrets: Secrets::new(dirs.data.join("secrets")),
+            dirs,
         });
         if opened {
             core.watch(&root);
@@ -283,6 +288,102 @@ impl Core {
     /// Saves a board's scene and, when given, the SVG picture notes show.
     pub fn board_save(&self, path: &str, scene: &str, preview: Option<&str>) -> Result<()> {
         self.with_vault(|v| v.save_board(path, scene, preview))
+    }
+
+    // ------------------------------------------------------------------ AI
+
+    /// The AI settings, where the CLI and the key are, and whether it can answer.
+    pub async fn ai_status(&self) -> Result<AiStatus> {
+        let settings = crate::settings::load(&self.dirs.config).ai;
+        let secrets = self.secrets.clone();
+        // The keychain can block (an unlock prompt), so not on the async thread.
+        let key = tokio::task::spawn_blocking(move || secrets.get(crate::ai::OPENROUTER_SECRET))
+            .await
+            .map_err(|err| AppError::Io(err.to_string()))??;
+        let claude_path = crate::ai::find_claude();
+        let ready = match settings.provider {
+            AiProvider::ClaudeCode => claude_path.is_some(),
+            AiProvider::OpenRouter => key.is_some() && settings.openrouter_model.is_some(),
+        };
+        Ok(AiStatus {
+            settings,
+            claude_path: claude_path.map(|p| p.to_string_lossy().into_owned()),
+            openrouter_key: key.map(|(_, place)| place),
+            ready,
+        })
+    }
+
+    /// Saves the provider and model choice.
+    pub async fn ai_configure(&self, ai: AiSettings) -> Result<AiStatus> {
+        let mut settings = crate::settings::load(&self.dirs.config);
+        settings.ai = ai.validated()?;
+        crate::settings::save(&self.dirs.config, &settings)?;
+        self.ai_status().await
+    }
+
+    /// Stores the OpenRouter key, or forgets it when `key` is `None`.
+    pub async fn ai_set_key(&self, key: Option<&str>) -> Result<AiStatus> {
+        let key = key
+            .map(crate::ai::checked_key)
+            .transpose()?
+            .map(str::to_string);
+        let secrets = self.secrets.clone();
+        tokio::task::spawn_blocking(move || match key {
+            Some(key) => secrets.set(crate::ai::OPENROUTER_SECRET, &key).map(|_| ()),
+            None => secrets.delete(crate::ai::OPENROUTER_SECRET),
+        })
+        .await
+        .map_err(|err| AppError::Io(err.to_string()))??;
+        self.ai_status().await
+    }
+
+    /// The models OpenRouter offers (a public list; no key needed).
+    pub async fn ai_models(&self) -> Result<Vec<AiModel>> {
+        crate::ai::openrouter_models(crate::ai::OPENROUTER_URL).await
+    }
+
+    /// Asks the chosen provider for one short line, to show it works.
+    pub async fn ai_test(&self) -> Result<String> {
+        let prompt = Prompt {
+            system: "You are checking that a connection works. Reply with one short, friendly sentence and nothing else.".into(),
+            user: "Say hello to Atlas, a study notes app.".into(),
+        };
+        self.ai_complete(&prompt).await
+    }
+
+    /// Sends a prompt to the provider in settings.
+    pub async fn ai_complete(&self, prompt: &Prompt) -> Result<String> {
+        let settings = crate::settings::load(&self.dirs.config).ai;
+        match settings.provider {
+            AiProvider::ClaudeCode => {
+                let bin = crate::ai::find_claude().ok_or_else(|| {
+                    AppError::Ai("Claude Code isn't installed (no `claude` command found)".into())
+                })?;
+                let route = Route::ClaudeCode {
+                    bin: &bin,
+                    model: settings.claude_model.as_deref(),
+                };
+                crate::ai::complete(route, prompt).await
+            }
+            AiProvider::OpenRouter => {
+                let model = settings
+                    .openrouter_model
+                    .ok_or_else(|| AppError::Ai("pick an OpenRouter model in Settings".into()))?;
+                let secrets = self.secrets.clone();
+                let key =
+                    tokio::task::spawn_blocking(move || secrets.get(crate::ai::OPENROUTER_SECRET))
+                        .await
+                        .map_err(|err| AppError::Io(err.to_string()))??
+                        .ok_or_else(|| AppError::Ai("add an OpenRouter key in Settings".into()))?
+                        .0;
+                let route = Route::OpenRouter {
+                    base: crate::ai::OPENROUTER_URL,
+                    key: &key,
+                    model: &model,
+                };
+                crate::ai::complete(route, prompt).await
+            }
+        }
     }
 
     /// Recognises a YouTube link and looks up the video's title and channel.

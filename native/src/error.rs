@@ -20,6 +20,9 @@ pub enum AppError {
     Index(String),
     #[error("vault is not open")]
     VaultClosed,
+    /// The AI provider couldn't answer (not installed, key refused, offline…).
+    #[error("{0}")]
+    Ai(String),
 }
 
 impl From<std::io::Error> for AppError {

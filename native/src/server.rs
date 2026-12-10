@@ -242,6 +242,7 @@ fn error_response(err: AppError) -> Response {
         AppError::InvalidPath(_) | AppError::InvalidNote(_) => StatusCode::BAD_REQUEST,
         AppError::AlreadyExists(_) | AppError::VaultClosed => StatusCode::CONFLICT,
         AppError::Io(_) | AppError::Index(_) => StatusCode::INTERNAL_SERVER_ERROR,
+        AppError::Ai(_) => StatusCode::BAD_GATEWAY,
     };
     (status, Json(err)).into_response()
 }
@@ -396,6 +397,23 @@ async fn dispatch(core: &Core, command: &str, args: Value) -> Result<Value> {
             to_json(core.note_set_meta(&a.path, a.kind, &a.tags)?)
         }
         "settings_get" => to_json(core.settings_get()),
+        "ai_status" => to_json(core.ai_status().await?),
+        "ai_configure" => {
+            #[derive(Deserialize)]
+            struct Configure {
+                ai: crate::ai::AiSettings,
+            }
+            to_json(core.ai_configure(parse::<Configure>(args)?.ai).await?)
+        }
+        "ai_set_key" => {
+            #[derive(Deserialize)]
+            struct Key {
+                key: Option<String>,
+            }
+            to_json(core.ai_set_key(parse::<Key>(args)?.key.as_deref()).await?)
+        }
+        "ai_models" => to_json(core.ai_models().await?),
+        "ai_test" => to_json(core.ai_test().await?),
         "video_lookup" => to_json(core.video_lookup(&parse::<Url>(args)?.url).await?),
         "video_note_create" => {
             let a: VideoNote = parse(args)?;
@@ -733,6 +751,57 @@ mod tests {
             .unwrap()
             .join("Flow.excalidraw.svg")
             .is_file());
+    }
+
+    #[tokio::test]
+    async fn ai_settings_and_key_go_through_the_api_without_the_key_coming_back() {
+        let tmp = tempfile::tempdir().unwrap();
+        let (app, _core) = app(tmp.path());
+        let send = |uri: &str, json: &str| {
+            request("POST", uri)
+                .header(header::COOKIE, "atlas_session=secret")
+                .body(Body::from(json.to_string()))
+                .unwrap()
+        };
+        let set = app
+            .clone()
+            .oneshot(send("/api/ai_set_key", r#"{"key":"sk-or-v1-0123456789"}"#))
+            .await
+            .unwrap();
+        assert_eq!(set.status(), StatusCode::OK);
+        let status = body(set).await;
+        assert!(status.contains(r#""openrouterKey":"file""#), "{status}");
+        assert!(
+            !status.contains("sk-or-v1"),
+            "the key must never reach the UI"
+        );
+        let configure =
+            r#"{"ai":{"provider":"openRouter","openrouterModel":"anthropic/claude-haiku"}}"#;
+        let res = app
+            .clone()
+            .oneshot(send("/api/ai_configure", configure))
+            .await
+            .unwrap();
+        assert!(body(res).await.contains(r#""ready":true"#));
+        let sneaky =
+            r#"{"ai":{"provider":"claudeCode","claudeModel":"--dangerously-skip-permissions"}}"#;
+        let res = app
+            .clone()
+            .oneshot(send("/api/ai_configure", sneaky))
+            .await
+            .unwrap();
+        assert_eq!(res.status(), StatusCode::BAD_REQUEST);
+        let bad_key = app
+            .clone()
+            .oneshot(send("/api/ai_set_key", r#"{"key":"has spaces in it"}"#))
+            .await
+            .unwrap();
+        assert_eq!(bad_key.status(), StatusCode::BAD_REQUEST);
+        let cleared = app
+            .oneshot(send("/api/ai_set_key", r#"{"key":null}"#))
+            .await
+            .unwrap();
+        assert!(body(cleared).await.contains(r#""openrouterKey":null"#));
     }
 
     #[tokio::test]

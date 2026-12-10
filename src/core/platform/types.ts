@@ -1,5 +1,8 @@
 /** Shared shapes, re-exported from the generated bindings so features never import them directly. */
 import type {
+  AiModel,
+  AiSettings,
+  AiStatus,
   Backlink,
   Capture,
   Note,
@@ -15,6 +18,10 @@ import type {
 } from "./bindings";
 
 export type {
+  AiModel,
+  AiProvider,
+  AiSettings,
+  AiStatus,
   AppError,
   Backlink,
   Capture,
@@ -23,6 +30,7 @@ export type {
   NoteKind,
   NoteSummary,
   SearchHit,
+  SecretPlace,
   Segment,
   Settings,
   Transcript,
@@ -34,6 +42,16 @@ export type {
 
 /** Everything the UI can ask the vault. Implemented by the local server (http.ts) and by the browser mock. */
 export interface VaultApi {
+  /** Saves which AI provider and model answer. */
+  aiConfigure: (ai: AiSettings) => Promise<AiStatus>;
+  /** The models OpenRouter offers. */
+  aiModels: () => Promise<AiModel[]>;
+  /** Stores the OpenRouter key in the keychain (null forgets it). The key never comes back. */
+  aiSetKey: (key: string | null) => Promise<AiStatus>;
+  /** The AI settings and whether the chosen provider can answer. */
+  aiStatus: () => Promise<AiStatus>;
+  /** Asks the chosen provider for one line, to show it works. */
+  aiTest: () => Promise<string>;
   /** Notes that link to the note at `path`. */
   backlinks: (path: string) => Promise<Backlink[]>;
   create: (

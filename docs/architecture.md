@@ -80,7 +80,7 @@ opens it), with a picture of it beside it, `<name>.excalidraw.svg`, rewritten on
 - Every board's Library panel has the Atlas wireframe shapes (`src/features/board/wireframes.ts`):
   buttons, a text field, checkbox, toggle, avatar, image, card, list, nav bar, tabs, dialog,
   a browser window and a phone. They're built in code, so nothing is saved per board.
-- Notes draw ```` ```mermaid ```` blocks (`/diagram`) with Mermaid, loaded only when one appears,
+- Notes draw ` ```mermaid ` blocks (`/diagram`) with Mermaid, loaded only when one appears,
   themed from the Atlas tokens with `securityLevel: "strict"`. The source shows while the
   cursor is in the block; the file keeps the plain fenced block.
 - Excalidraw loads only when a board opens. Its fonts are served by Atlas
@@ -129,6 +129,25 @@ The player's pixels belong to another origin, so the page can't read them direct
 Captures use Chrome's tab capture instead: Chrome asks once to share the tab, the page
 crops the frame to the player and sends it as a PNG, and Rust checks it before saving.
 The capture stream closes when the study view does.
+
+## AI
+
+Every AI feature builds a prompt in Rust (`native/src/ai.rs`) and calls `Core::ai_complete`;
+the provider is a setting (Settings → AI):
+
+- **Claude Code** runs the user's own `claude` CLI once per request: `claude -p
+  --output-format json --tools "" --strict-mcp-config --no-session-persistence`, from an
+  empty temporary folder, with the material on stdin. No tools, no MCP servers, no project
+  files, so it can only read and answer. It uses the user's Claude subscription; Atlas holds
+  no key. The CLI is found on `PATH` or in the usual install folders (`$ATLAS_CLAUDE`
+  overrides).
+- **OpenRouter** is one HTTPS call to `/chat/completions` with the user's key and model.
+
+The OpenRouter key lives in the OS keychain (`native/src/secrets.rs`: Secret Service on
+Linux, Credential Manager on Windows). Where no keychain runs, it goes to a 0600 file under
+the data folder and Settings says so (`ATLAS_SECRET_STORE=file` forces this). The key is
+written and checked by Rust only: the UI can set or remove it and learns only where it is
+kept. Model names are checked as plain ids, so one can never pass as a CLI flag.
 
 ## Errors
 

@@ -2,10 +2,12 @@
 //! heavy or secret; the React UI runs in a Chrome app window and calls the
 //! local server (`server`), which hands every request to `core::Core`.
 
+mod ai;
 mod capture;
 mod core;
 mod error;
 mod launch;
+mod secrets;
 mod server;
 mod settings;
 mod transcript;
@@ -17,7 +19,7 @@ pub use launch::{launch, serve_in_foreground};
 
 #[cfg(test)]
 mod bindings {
-    use crate::{settings, transcript, vault, watcher, youtube};
+    use crate::{ai, secrets, settings, transcript, vault, watcher, youtube};
 
     /// Regenerates `src/core/platform/bindings.ts`, the types the UI shares
     /// with Rust. Run with `pnpm bindings`.
@@ -35,6 +37,9 @@ mod bindings {
             .register::<vault::index::SearchHit>()
             .register::<vault::index::Backlink>()
             .register::<settings::Settings>()
+            .register::<ai::AiStatus>()
+            .register::<ai::AiModel>()
+            .register::<secrets::SecretPlace>()
             .register::<transcript::Transcript>()
             .register::<transcript::YtDlpStatus>()
             .register::<youtube::VideoInfo>()

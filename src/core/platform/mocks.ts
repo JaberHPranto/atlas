@@ -7,6 +7,9 @@ import {
 import { formatTime, videoId, watchUrl } from "@/core/video/youtube";
 import { VaultError } from "./errors";
 import type {
+  AiModel,
+  AiSettings,
+  AiStatus,
   Frontmatter,
   NoteKind,
   NoteSummary,
@@ -115,7 +118,29 @@ function checkedName(name: string): string {
   return cleaned;
 }
 
+const MOCK_MODELS: AiModel[] = [
+  { id: "anthropic/claude-sonnet-4.5", name: "Anthropic: Claude Sonnet 4.5" },
+  { id: "google/gemini-2.5-pro", name: "Google: Gemini 2.5 Pro" },
+  { id: "openai/gpt-5", name: "OpenAI: GPT-5" },
+];
+
 export function createMockVault(): VaultApi {
+  const ai: { settings: AiSettings; hasKey: boolean } = {
+    settings: {
+      provider: "claudeCode",
+      claudeModel: null,
+      openrouterModel: null,
+    },
+    hasKey: false,
+  };
+  const aiStatus = (): AiStatus => ({
+    settings: ai.settings,
+    claudePath: "/home/you/.local/bin/claude",
+    openrouterKey: ai.hasKey ? "keychain" : null,
+    ready:
+      ai.settings.provider === "claudeCode" ||
+      (ai.hasKey && ai.settings.openrouterModel !== null),
+  });
   const captures = new Map<string, string>();
   const folders = new Set(["System Design", "AI Design", "Concepts"]);
   const notes = new Map<string, MockNote>();
@@ -564,7 +589,28 @@ export function createMockVault(): VaultApi {
     onChange: () => () => undefined,
     open: () => later(() => ({ root: MOCK_ROOT, noteCount: notes.size })),
     pickFolder: () => later(() => null),
-    settings: () => later(() => ({ vaultPath: null })),
+    settings: () => later(() => ({ vaultPath: null, ai: ai.settings })),
+    aiStatus: () => later(aiStatus),
+    aiConfigure: (settings) =>
+      later(() => {
+        ai.settings = settings;
+        return aiStatus();
+      }),
+    aiSetKey: (key) =>
+      later(() => {
+        if (key !== null && key.trim().length < 10) {
+          fail("invalidNote", "that doesn't look like an API key");
+        }
+        ai.hasKey = key !== null;
+        return aiStatus();
+      }),
+    aiModels: () => later(() => MOCK_MODELS),
+    aiTest: () =>
+      later(() =>
+        aiStatus().ready
+          ? "Hello, Atlas! Ready when you are."
+          : fail("invalidNote", "the AI provider isn't set up yet")
+      ),
     resolveLink: (target) => later(() => resolveLink(target)),
   };
 }

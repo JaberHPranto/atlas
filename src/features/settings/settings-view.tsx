@@ -12,6 +12,7 @@ import type { ThemeChoice } from "@/core/ui/prefs";
 import { setTheme, useUiPref } from "@/core/ui/prefs";
 import { useOpenVault, useSettings, useVaultInfo } from "@/core/vault/queries";
 import { Button, cx, Icon, Kbd, PencilLine } from "@/design";
+import { AiSection } from "./ai-section";
 
 const THEMES: {
   id: ThemeChoice;
@@ -187,6 +188,10 @@ export function SettingsView() {
               <p className="text-faint mt-3 text-xs">{notice}</p>
             ) : null}
           </div>
+        </Section>
+
+        <Section title="AI">
+          <AiSection />
         </Section>
 
         <Section title="Keyboard">

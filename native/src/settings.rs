@@ -14,6 +14,8 @@ use crate::error::Result;
 pub struct Settings {
     /// Absolute path of the vault folder; `None` means the default location.
     pub vault_path: Option<String>,
+    /// Which AI provider and model answer AI requests.
+    pub ai: crate::ai::AiSettings,
 }
 
 /// Reads `settings.json` from `config_dir`; anything missing or broken gives defaults.

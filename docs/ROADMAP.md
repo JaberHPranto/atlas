@@ -46,7 +46,8 @@ and decisions live in the SRS doc; this file tracks build order.
 
 ## M4 · AI and capture (R10–R13, R17)
 
-- [ ] Provider adapter in Rust: Claude Code CLI (`claude -p`) and OpenRouter; keys in the keychain
+- [x] Provider adapter in Rust: Claude Code CLI (`claude -p`) and OpenRouter; keys in the keychain
+      (a private file where no keychain runs); Settings → AI with a connection test
 - [ ] AI clean-up with a reviewable diff, summaries, Mermaid diagrams from notes
 - [ ] Highlights and annotations on your own notes
 - [ ] Local dictation with whisper.cpp

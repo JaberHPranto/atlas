@@ -28,13 +28,14 @@ tempfile = "3"
 
 # The local server: the UI and API on 127.0.0.1, for Atlas's Chrome window.
 axum = "0.8"
-tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "sync", "time", "fs"] }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "sync", "time", "fs", "process", "io-util"] }
 tokio-stream = { version = "0.1", features = ["sync"] }
 rust-embed = "8"
 mime_guess = "2"
 getrandom = "0.3"
 # Native folder picker; the desktop portal on Linux (no GTK).
 rfd = { version = "0.18", default-features = false, features = ["xdg-portal"] }
+keyring = { version = "3", features = ["sync-secret-service", "vendored", "crypto-rust", "windows-native"] }
 
 [dev-dependencies]
 tower = { version = "0.5", features = ["util"] }
