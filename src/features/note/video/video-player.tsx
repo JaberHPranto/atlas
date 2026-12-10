@@ -56,7 +56,7 @@ export function VideoPlayer({
           data-video-frame
           ref={frame}
           referrerPolicy="strict-origin-when-cross-origin"
-          sandbox="allow-scripts allow-same-origin allow-presentation allow-popups"
+          sandbox="allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox"
           src={src}
           title="Video"
         />
