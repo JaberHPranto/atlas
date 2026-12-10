@@ -27,6 +27,13 @@ What works today:
   `Alt S` captures the frame, and the transcript follows playback (needs
   [yt-dlp](https://github.com/yt-dlp/yt-dlp), which Atlas can download for you)
 
+## Linux notes
+
+Atlas turns off WebKitGTK's DMA-BUF renderer at startup, because on some setups
+(often NVIDIA) it leaves the window blank and white. If your machine draws fine
+without that, run with `WEBKIT_DISABLE_DMABUF_RENDERER=0` to keep the faster
+renderer.
+
 ## Develop
 
 Requires Node 22+, pnpm 10, Rust 1.80+ and the
