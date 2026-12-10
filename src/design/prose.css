@@ -314,3 +314,42 @@
   background: rgb(14 16 21 / 0.72);
   border-radius: 999px;
 }
+
+/* Picture layouts (see image-layout.ts). A small one floats left and the
+   paragraph right after it sits alongside; anything else starts below. */
+.atlas-prose.ProseMirror {
+  display: flow-root;
+  container-type: inline-size;
+}
+.atlas-prose > [data-layout="small"] {
+  float: left;
+  width: min(240px, 46%);
+  margin: 6px 20px 10px 0;
+}
+.atlas-prose > [data-layout="small"] .note-image {
+  width: 100%;
+  margin: 0;
+}
+.atlas-prose > [data-layout="small"] + :not(p),
+.atlas-prose > [data-layout="small"] + p + * {
+  clear: both;
+}
+.atlas-prose .note-image-open {
+  display: block;
+  width: 100%;
+  padding: 0;
+  cursor: zoom-in;
+  background: none;
+  border: 0;
+}
+.atlas-prose .note-image-open img {
+  width: 100%;
+}
+/* A narrow note column (beside a video, in a small window) has no room for
+   text beside a picture: stack it above, still at its small size. */
+@container (max-width: 420px) {
+  .atlas-prose > [data-layout="small"] {
+    float: none;
+    margin: 6px 0 10px;
+  }
+}

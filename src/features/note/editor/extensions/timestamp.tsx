@@ -1,7 +1,8 @@
 import { PlayIcon } from "@hugeicons/core-free-icons";
 import type { Editor, JSONContent } from "@tiptap/core";
 import { mergeAttributes, Node } from "@tiptap/core";
-import { NodeSelection } from "@tiptap/pm/state";
+import type { Transaction } from "@tiptap/pm/state";
+import { NodeSelection, TextSelection } from "@tiptap/pm/state";
 import type { NodeViewProps } from "@tiptap/react";
 import { NodeViewWrapper, ReactNodeViewRenderer } from "@tiptap/react";
 import {
@@ -58,18 +59,44 @@ export function insertIntoNote(
   content: JSONContent | JSONContent[]
 ) {
   const { selection } = editor.state;
+  const chain = editor.chain();
   if (selection instanceof NodeSelection) {
     // A selected block (say, the capture just added) stays; add after it.
-    return editor.chain().focus().insertContentAt(selection.to, content).run();
-  }
-  const untouched = !editor.isFocused && selection.from <= 1;
-  const chain = editor.chain();
-  if (untouched) {
-    chain.focus("end");
+    chain.focus().insertContentAt(selection.to, content);
+  } else if (!editor.isFocused && selection.from <= 1) {
+    chain.focus("end").insertContent(content);
   } else {
-    chain.focus();
+    chain.focus().insertContent(content);
   }
-  return chain.insertContent(content).run();
+  // Inserting a block (a capture) leaves it selected, and typing would
+  // replace it: put the caret in the paragraph after it instead.
+  return chain.command(caretAfterSelectedBlock).run();
+}
+
+function caretAfterSelectedBlock({
+  tr,
+  dispatch,
+}: {
+  tr: Transaction;
+  dispatch?: (tr: Transaction) => void;
+}) {
+  if (!(tr.selection instanceof NodeSelection && tr.selection.node.isBlock)) {
+    return true;
+  }
+  const after = tr.selection.to;
+  const next = tr.doc.nodeAt(after);
+  if (dispatch) {
+    if (next?.isTextblock) {
+      tr.setSelection(TextSelection.create(tr.doc, after + 1));
+    } else {
+      const paragraph = tr.doc.type.schema.nodes.paragraph?.create();
+      if (paragraph) {
+        tr.insert(after, paragraph);
+        tr.setSelection(TextSelection.create(tr.doc, after + 1));
+      }
+    }
+  }
+  return true;
 }
 
 /** Inserts a chip for `seconds` into the video that's playing. */

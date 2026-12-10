@@ -38,17 +38,17 @@ function Thumb({
   const url = useImageUrl(notePath, snapshot.src);
   return (
     <button
-      className="group border-line hover:border-butter relative shrink-0 overflow-hidden rounded-lg border"
+      className="group border-line hover:border-butter relative overflow-hidden rounded-lg border"
       onClick={onPick}
       title={`Play from ${snapshot.label} and show it in the note`}
       type="button"
     >
       <img
         alt={`Frame at ${snapshot.label}`}
-        className="h-16 w-28 object-cover"
-        height={64}
+        className="aspect-video w-full object-cover"
+        height={90}
         src={url}
-        width={112}
+        width={160}
       />
       <span className="text-butter absolute bottom-1 left-1 rounded-full bg-black/70 px-1.5 font-mono text-[10.5px]">
         {snapshot.label}
@@ -57,44 +57,52 @@ function Thumb({
   );
 }
 
-/** A strip of the note's frame captures; picking one plays from it and finds it in the note. */
-export function SnapshotStrip({
+/** The note's captures, kept up to date as the note changes. */
+export function useSnapshots(editor: Editor | null): Snapshot[] {
+  return (
+    useEditorState({ editor, selector: ({ editor: e }) => snapshotsOf(e) }) ??
+    []
+  );
+}
+
+/** The note's captures as a grid; picking one plays from it and finds it in the note. */
+export function SnapshotGrid({
+  snapshots,
   editor,
   player,
   notePath,
 }: {
+  snapshots: Snapshot[];
   editor: Editor | null;
   player: YouTubePlayer;
   notePath: string;
 }) {
-  const snapshots =
-    useEditorState({ editor, selector: ({ editor: e }) => snapshotsOf(e) }) ??
-    [];
   if (snapshots.length === 0) {
-    return null;
+    return (
+      <p className="text-faint px-1 text-[13px]">
+        No captures yet. Press{" "}
+        <span className="text-muted font-mono">Alt S</span> to save the frame on
+        screen into your note.
+      </p>
+    );
   }
   return (
-    <section aria-label="Snapshots">
-      <h2 className="text-faint text-xs font-semibold tracking-[0.08em] uppercase">
-        Snapshots · {snapshots.length}
-      </h2>
-      <div className="mt-2 flex gap-2 overflow-x-auto pb-1">
-        {snapshots.map((snapshot) => (
-          <Thumb
-            key={`${snapshot.pos}-${snapshot.src}`}
-            notePath={notePath}
-            onPick={() => {
-              player.seek(snapshot.seconds);
-              editor
-                ?.chain()
-                .setNodeSelection(snapshot.pos)
-                .scrollIntoView()
-                .run();
-            }}
-            snapshot={snapshot}
-          />
-        ))}
-      </div>
-    </section>
+    <div className="grid grid-cols-3 gap-2.5 overflow-y-auto">
+      {snapshots.map((snapshot) => (
+        <Thumb
+          key={`${snapshot.pos}-${snapshot.src}`}
+          notePath={notePath}
+          onPick={() => {
+            player.seek(snapshot.seconds);
+            editor
+              ?.chain()
+              .setNodeSelection(snapshot.pos)
+              .scrollIntoView()
+              .run();
+          }}
+          snapshot={snapshot}
+        />
+      ))}
+    </div>
   );
 }

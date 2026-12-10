@@ -88,14 +88,14 @@ export function VideoPlayer({
           <Kbd>Alt S</Kbd>
         </button>
         <button
-          className="border-line text-muted hover:border-line-strong hover:text-text flex h-8 items-center gap-1.5 rounded-full border px-3 text-xs font-medium"
+          className="bg-butter text-ink flex h-8 items-center gap-1.5 rounded-full px-3 text-xs font-semibold hover:brightness-105"
           onClick={() => onTimestamp(player.currentTime())}
           title="Insert a timestamp at the current time"
           type="button"
         >
           <Icon icon={Clock01Icon} size={14} />
           Timestamp
-          <Kbd>Alt T</Kbd>
+          <span className="font-mono text-[11px] opacity-70">Alt T</span>
         </button>
       </div>
     </div>

@@ -22,7 +22,7 @@ What works today:
   toolbar, tables, to-dos, code highlighting, `==highlights==`, `:` emoji
 - `[[Wiki links]]` with autocomplete, a "Linked from" panel, and links that follow renames
 - `Ctrl K` command palette: full-text search (SQLite FTS5) and commands
-- Zen mode (`Ctrl .`), dark and light themes, settings (`Ctrl ,`)
+- Collapsible sidebar (`Ctrl B`), zen mode (`Ctrl .`), dark and light themes, settings (`Ctrl ,`)
 - Study a YouTube video: the player sits beside the note; `Alt T` drops a timestamp,
   `Alt S` captures the frame, and the transcript follows playback (needs
   [yt-dlp](https://github.com/yt-dlp/yt-dlp), which Atlas can download for you)

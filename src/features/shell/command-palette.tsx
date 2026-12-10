@@ -8,6 +8,7 @@ import {
   PlayIcon,
   Search01Icon,
   Settings01Icon,
+  SidebarLeft01Icon,
   Sun03Icon,
 } from "@hugeicons/core-free-icons";
 import type { IconSvgElement } from "@hugeicons/react";
@@ -17,6 +18,7 @@ import type { NoteSummary } from "@/core/platform";
 import {
   resolvedTheme,
   setZen,
+  toggleSidebar,
   toggleTheme,
   toggleZen,
   useUiPref,
@@ -98,6 +100,14 @@ export function CommandPalette({ open, onClose }: CommandPaletteProps) {
       icon: PlayIcon,
       keywords: ["youtube", "watch", "lecture", "talk", "link"],
       run: requestStudyVideo,
+    },
+    {
+      id: "sidebar",
+      title: "Toggle sidebar",
+      icon: SidebarLeft01Icon,
+      hint: "Ctrl B",
+      keywords: ["collapse", "expand", "library", "hide", "panel"],
+      run: toggleSidebar,
     },
     {
       id: "zen",

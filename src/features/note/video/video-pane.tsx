@@ -2,12 +2,13 @@ import type { Editor } from "@tiptap/core";
 import { useEffect, useState } from "react";
 import { useCaptureFrame } from "@/core/vault/queries";
 import { formatTime, watchUrl } from "@/core/video/youtube";
+import { cx } from "@/design";
 import {
   insertIntoNote,
   insertTimestamp,
 } from "../editor/extensions/timestamp";
 import { YouTubePlayer } from "./player";
-import { SnapshotStrip } from "./snapshot-strip";
+import { SnapshotGrid, useSnapshots } from "./snapshots";
 import { TranscriptPanel } from "./transcript-panel";
 import { VideoPlayer } from "./video-player";
 
@@ -17,10 +18,14 @@ interface VideoPaneProps {
   videoId: string;
 }
 
-/** The study column beside a video note: player, snapshots, transcript. */
+type Tab = "transcript" | "snapshots";
+
+/** The study column beside a video note: the player, then Transcript and Snapshots as tabs. */
 export function VideoPane({ videoId, notePath, editor }: VideoPaneProps) {
   const [player] = useState(() => new YouTubePlayer(videoId));
+  const [tab, setTab] = useState<Tab>("transcript");
   const capture = useCaptureFrame(notePath);
+  const snapshots = useSnapshots(editor);
 
   const captureFrame = () => {
     const frame = document
@@ -68,10 +73,15 @@ export function VideoPane({ videoId, notePath, editor }: VideoPaneProps) {
     return () => window.removeEventListener("keydown", onKey);
   });
 
+  const tabs: { id: Tab; label: string; count?: number }[] = [
+    { id: "transcript", label: "Transcript" },
+    { id: "snapshots", label: "Snapshots", count: snapshots.length },
+  ];
+
   return (
     <aside
       aria-label="Video"
-      className="border-line flex min-h-0 flex-col gap-5 border-r p-5"
+      className="border-line flex min-h-0 flex-col gap-4 border-r px-6 py-5"
     >
       <div>
         <VideoPlayer
@@ -90,12 +100,57 @@ export function VideoPane({ videoId, notePath, editor }: VideoPaneProps) {
           </p>
         ) : null}
       </div>
-      <SnapshotStrip editor={editor} notePath={notePath} player={player} />
-      <TranscriptPanel
-        editor={editor}
-        player={player}
-        url={watchUrl(videoId)}
-      />
+      <div
+        aria-label="Video panels"
+        className="border-line flex gap-1 border-b"
+        role="tablist"
+      >
+        {tabs.map((t) => (
+          <button
+            aria-controls={`video-tab-${t.id}`}
+            aria-selected={tab === t.id}
+            className={cx(
+              "-mb-px h-9 border-b-2 px-3 text-[13px]",
+              tab === t.id
+                ? "border-aqua font-semibold text-text"
+                : "border-transparent font-medium text-muted hover:text-text"
+            )}
+            id={`video-tab-button-${t.id}`}
+            key={t.id}
+            onClick={() => setTab(t.id)}
+            role="tab"
+            type="button"
+          >
+            {t.label}
+            {t.count ? (
+              <span className="text-faint ml-1.5 font-mono text-[11px]">
+                {t.count}
+              </span>
+            ) : null}
+          </button>
+        ))}
+      </div>
+      <div
+        aria-labelledby={`video-tab-button-${tab}`}
+        className="flex min-h-0 flex-1 flex-col"
+        id={`video-tab-${tab}`}
+        role="tabpanel"
+      >
+        {tab === "transcript" ? (
+          <TranscriptPanel
+            editor={editor}
+            player={player}
+            url={watchUrl(videoId)}
+          />
+        ) : (
+          <SnapshotGrid
+            editor={editor}
+            notePath={notePath}
+            player={player}
+            snapshots={snapshots}
+          />
+        )}
+      </div>
     </aside>
   );
 }

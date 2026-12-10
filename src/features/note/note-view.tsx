@@ -62,7 +62,7 @@ export function NoteView({ path }: { path: string }) {
       <div
         className={
           video
-            ? "grid min-h-0 flex-1 grid-cols-[minmax(380px,46%)_1fr]"
+            ? "grid min-h-0 flex-1 grid-cols-[minmax(0,3fr)_minmax(360px,2fr)]"
             : "flex min-h-0 flex-1"
         }
       >
@@ -73,13 +73,17 @@ export function NoteView({ path }: { path: string }) {
           <article
             className={
               video
-                ? "mx-auto min-h-full max-w-[760px] py-9 pr-10 pl-20"
+                ? "mx-auto min-h-full max-w-[680px] py-7 pr-8 pl-16"
                 : "mx-auto min-h-full max-w-[800px] py-9 pr-12 pl-24"
             }
           >
             <NoteMeta summary={summary} />
             <div className="mt-3.5">
-              <NoteTitle path={summary.path} title={summary.title} />
+              <NoteTitle
+                compact={video !== null}
+                path={summary.path}
+                title={summary.title}
+              />
             </div>
             <div className="mt-0.5 mb-6">
               <PencilLine width={200} />

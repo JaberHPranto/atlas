@@ -3,6 +3,8 @@ import { useSyncExternalStore } from "react";
 export type ThemeChoice = "dark" | "light" | "system";
 
 interface UiPrefs {
+  /** The left sidebar (library) is open. Remembered across launches. */
+  sidebar: boolean;
   theme: ThemeChoice;
   /** Zen mode: sidebar and chrome hidden, just the page. Not remembered across launches. */
   zen: boolean;
@@ -11,30 +13,40 @@ interface UiPrefs {
 const STORAGE_KEY = "atlas.ui";
 const THEMES: ThemeChoice[] = ["dark", "light", "system"];
 
-function loadTheme(): ThemeChoice {
+/** The remembered part of the preferences; bad or missing storage gives defaults. */
+function loadSaved(): Pick<UiPrefs, "theme" | "sidebar"> {
   try {
     const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? "{}") as {
       theme?: unknown;
+      sidebar?: unknown;
     };
-    return THEMES.includes(saved.theme as ThemeChoice)
-      ? (saved.theme as ThemeChoice)
-      : "dark";
+    return {
+      theme: THEMES.includes(saved.theme as ThemeChoice)
+        ? (saved.theme as ThemeChoice)
+        : "dark",
+      sidebar: saved.sidebar !== false,
+    };
   } catch {
-    return "dark";
+    return { theme: "dark", sidebar: true };
   }
 }
 
-let prefs: UiPrefs = { theme: loadTheme(), zen: false };
+let prefs: UiPrefs = { ...loadSaved(), zen: false };
 const listeners = new Set<() => void>();
 
 function set(next: Partial<UiPrefs>) {
   prefs = { ...prefs, ...next };
-  if (next.theme) {
+  if (next.theme !== undefined || next.sidebar !== undefined) {
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify({ theme: prefs.theme }));
+      localStorage.setItem(
+        STORAGE_KEY,
+        JSON.stringify({ theme: prefs.theme, sidebar: prefs.sidebar })
+      );
     } catch {
       // Storage can be unavailable; the choice still applies for this session.
     }
+  }
+  if (next.theme) {
     applyTheme();
   }
   for (const listener of listeners) {
@@ -58,6 +70,7 @@ export const currentPrefs = (): Readonly<UiPrefs> => prefs;
 export const setTheme = (theme: ThemeChoice) => set({ theme });
 export const setZen = (zen: boolean) => set({ zen });
 export const toggleZen = () => set({ zen: !prefs.zen });
+export const toggleSidebar = () => set({ sidebar: !prefs.sidebar });
 
 /** Dark → light → dark, resolving "system" to what the OS shows now. */
 export function toggleTheme() {
