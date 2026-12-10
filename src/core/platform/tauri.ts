@@ -59,6 +59,9 @@ export const tauriVault: VaultApi = {
   captureFrame: async (notePath, rect, seconds) =>
     unwrap(await commands.frameCapture(notePath, rect, seconds)),
   fileUrl: (absolutePath) => convertFileSrc(absolutePath),
+  saveFrame: async (notePath, pngBase64, seconds) =>
+    unwrap(await commands.frameSave(notePath, pngBase64, seconds)),
+  videoStreams: async (url) => unwrap(await commands.videoStreams(url)),
   setMeta: async (path, kind, tags) =>
     unwrap(await commands.noteSetMeta(path, kind, tags)),
   trash: async (path) => {

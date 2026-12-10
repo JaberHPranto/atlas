@@ -18,7 +18,7 @@ import { useInstallYtDlp, useTranscript } from "@/core/vault/queries";
 import { formatTime } from "@/core/video/youtube";
 import { cx, Icon } from "@/design";
 import { insertIntoNote } from "../editor/extensions/timestamp";
-import type { YouTubePlayer } from "./player";
+import type { StudyPlayer } from "./player";
 
 /** After the user scrolls the list, stop following playback for a while. */
 const FOLLOW_PAUSE_MS = 5000;
@@ -42,7 +42,7 @@ export function currentLine(segments: Segment[], time: number): number {
 
 interface TranscriptPanelProps {
   editor: Editor | null;
-  player: YouTubePlayer;
+  player: StudyPlayer;
   url: string;
 }
 

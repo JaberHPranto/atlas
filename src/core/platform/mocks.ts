@@ -479,6 +479,20 @@ export function createMockVault(): VaultApi {
         const depth = notePath.split("/").length - 1;
         return { path, src: `${"../".repeat(depth)}${encodeURI(path)}` };
       }),
+    saveFrame: (notePath, pngBase64, seconds) =>
+      later(() => {
+        const note = getNote(notePath);
+        const stem = baseName(note.summary.path).replace(MD_EXT, "");
+        const path = `_attachments/${stem}/${stem} ${formatTime(seconds).replaceAll(":", "-")}.png`;
+        captures.set(path, `data:image/png;base64,${pngBase64}`);
+        const depth = notePath.split("/").length - 1;
+        return { path, src: `${"../".repeat(depth)}${encodeURI(path)}` };
+      }),
+    // The browser has no yt-dlp. To try Atlas's own player in a browser, put
+    // any MP4 the browser plays at public/sample-video.mp4 and set
+    // localStorage["atlas.player"] = "direct".
+    videoStreams: () =>
+      later(() => ({ video: "/sample-video.mp4", audio: null, height: null })),
     fileUrl: (absolutePath) => {
       const path = absolutePath.startsWith(`${MOCK_ROOT}/`)
         ? absolutePath.slice(MOCK_ROOT.length + 1)

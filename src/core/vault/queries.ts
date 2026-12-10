@@ -227,11 +227,27 @@ export function useTranscript(url: string | null) {
   return { query, refresh };
 }
 
+/**
+ * Direct streams for a video (Atlas's own player). Stream links expire after
+ * some hours, so they're never treated as fresh for long.
+ */
+export const useVideoStreams = (url: string, enabled: boolean) =>
+  useQuery({
+    queryKey: ["video-streams", videoId(url)],
+    queryFn: () => vault.videoStreams(url),
+    enabled,
+    staleTime: 30 * 60_000,
+    retry: false,
+  });
+
 export function useInstallYtDlp() {
   const client = useQueryClient();
   return useMutation({
     mutationFn: () => vault.installYtDlp(),
-    onSuccess: () => client.invalidateQueries({ queryKey: ["transcript"] }),
+    onSuccess: () => {
+      client.invalidateQueries({ queryKey: ["transcript"] });
+      client.invalidateQueries({ queryKey: ["video-streams"] });
+    },
   });
 }
 
@@ -243,6 +259,13 @@ export function useCreateVideoNote() {
     onSuccess: () => client.invalidateQueries({ queryKey: vaultKeys.all }),
   });
 }
+
+/** Saves a frame Atlas's own player drew (PNG, base64) beside the note. */
+export const useSaveFrame = (notePath: string) =>
+  useMutation({
+    mutationFn: (input: { pngBase64: string; seconds: number }) =>
+      vault.saveFrame(notePath, input.pngBase64, input.seconds),
+  });
 
 /** Captures the video frame under the player and saves it beside the note. */
 export const useCaptureFrame = (notePath: string) =>

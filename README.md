@@ -34,6 +34,18 @@ Atlas turns off WebKitGTK's DMA-BUF renderer at startup, because on some setups
 without that, run with `WEBKIT_DISABLE_DMABUF_RENDERER=0` to keep the faster
 renderer.
 
+YouTube's own player refuses WebKitGTK, so on Linux Atlas plays videos itself: yt-dlp
+finds the video's direct streams and a small proxy on `127.0.0.1` serves them to the
+player. Videos then need yt-dlp, plus the GStreamer codecs WebKitGTK decodes with:
+
+```bash
+sudo apt install gstreamer1.0-plugins-good gstreamer1.0-plugins-bad \
+  gstreamer1.0-plugins-ugly gstreamer1.0-libav
+```
+
+To try either player anywhere, set `localStorage["atlas.player"]` to `"direct"` or
+`"youtube"` in the dev tools.
+
 ## Develop
 
 Requires Node 22+, pnpm 10, Rust 1.80+ and the
