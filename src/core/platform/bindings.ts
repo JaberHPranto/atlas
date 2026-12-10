@@ -95,9 +95,6 @@ async entryMove(path: string, toFolder: string) : Promise<Result<string, AppErro
     else return { status: "error", error: e  as any };
 }
 },
-/**
- * Moves a note or folder to the vault's trash (`.atlas/trash`); nothing is erased.
- */
 async entryTrash(path: string) : Promise<Result<null, AppError>> {
     try {
     return { status: "ok", data: await TAURI_INVOKE("entry_trash", { path }) };
@@ -106,9 +103,6 @@ async entryTrash(path: string) : Promise<Result<null, AppError>> {
     else return { status: "error", error: e  as any };
 }
 },
-/**
- * Notes that link to the note at `path`.
- */
 async noteBacklinks(path: string) : Promise<Result<Backlink[], AppError>> {
     try {
     return { status: "ok", data: await TAURI_INVOKE("note_backlinks", { path }) };
@@ -117,9 +111,6 @@ async noteBacklinks(path: string) : Promise<Result<Backlink[], AppError>> {
     else return { status: "error", error: e  as any };
 }
 },
-/**
- * The note a `[[link]]` points to, or `None` if no note matches yet.
- */
 async linkResolve(target: string) : Promise<Result<NoteSummary | null, AppError>> {
     try {
     return { status: "ok", data: await TAURI_INVOKE("link_resolve", { target }) };
@@ -131,10 +122,6 @@ async linkResolve(target: string) : Promise<Result<NoteSummary | null, AppError>
 async settingsGet() : Promise<Settings> {
     return await TAURI_INVOKE("settings_get");
 },
-/**
- * Opens (or creates) the vault at `path`, or the default location when
- * `path` is `None`, remembers the choice and watches the new folder.
- */
 async vaultOpen(path: string | null) : Promise<Result<VaultInfo, AppError>> {
     try {
     return { status: "ok", data: await TAURI_INVOKE("vault_open", { path }) };
@@ -143,9 +130,6 @@ async vaultOpen(path: string | null) : Promise<Result<VaultInfo, AppError>> {
     else return { status: "error", error: e  as any };
 }
 },
-/**
- * Sets a note's kind and tags (tags are cleaned: no `#`, no duplicates).
- */
 async noteSetMeta(path: string, kind: NoteKind, tags: string[]) : Promise<Result<NoteSummary, AppError>> {
     try {
     return { status: "ok", data: await TAURI_INVOKE("note_set_meta", { path, kind, tags }) };
@@ -165,9 +149,6 @@ async videoLookup(url: string) : Promise<Result<VideoInfo, AppError>> {
     else return { status: "error", error: e  as any };
 }
 },
-/**
- * Creates a note for studying the video at `url` in `folder`.
- */
 async videoNoteCreate(folder: string, url: string, title: string) : Promise<Result<NoteSummary, AppError>> {
     try {
     return { status: "ok", data: await TAURI_INVOKE("video_note_create", { folder, url, title }) };
@@ -184,9 +165,6 @@ async ytdlpStatus() : Promise<Result<YtDlpStatus, AppError>> {
     else return { status: "error", error: e  as any };
 }
 },
-/**
- * Downloads the official yt-dlp release into Atlas's data folder.
- */
 async ytdlpInstall() : Promise<Result<YtDlpStatus, AppError>> {
     try {
     return { status: "ok", data: await TAURI_INVOKE("ytdlp_install") };
@@ -195,10 +173,6 @@ async ytdlpInstall() : Promise<Result<YtDlpStatus, AppError>> {
     else return { status: "error", error: e  as any };
 }
 },
-/**
- * The transcript of the YouTube video at `url`: from the cache, or fetched
- * with yt-dlp (and cached). `refresh` skips the cache.
- */
 async transcriptGet(url: string, refresh: boolean) : Promise<Result<Transcript, AppError>> {
     try {
     return { status: "ok", data: await TAURI_INVOKE("transcript_get", { url, refresh }) };

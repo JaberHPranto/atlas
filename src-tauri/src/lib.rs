@@ -3,6 +3,7 @@
 
 mod capture;
 mod commands;
+mod core;
 mod error;
 mod settings;
 mod transcript;
@@ -10,13 +11,8 @@ mod vault;
 mod watcher;
 mod youtube;
 
-use std::path::PathBuf;
-use std::sync::Mutex;
-
 use tauri::Manager;
-use tauri_specta::{collect_commands, collect_events, Builder};
-
-use commands::AppState;
+use tauri_specta::{collect_commands, collect_events, Builder, Event};
 
 /// The command list, shared by the app and the bindings export below.
 fn specta_builder() -> Builder<tauri::Wry> {
@@ -49,27 +45,6 @@ fn specta_builder() -> Builder<tauri::Wry> {
         .events(collect_events![watcher::VaultChanged])
 }
 
-/// Where the vault lives: `$ATLAS_VAULT` if set, else the folder chosen in
-/// settings, else `~/Documents/Atlas`.
-fn vault_root(app: &tauri::AppHandle) -> PathBuf {
-    if let Some(custom) = std::env::var_os("ATLAS_VAULT") {
-        return PathBuf::from(custom);
-    }
-    if let Some(chosen) = settings::load(app).vault_path {
-        return PathBuf::from(chosen);
-    }
-    default_vault_root(app)
-}
-
-/// `~/Documents/Atlas` (or `~/Atlas` without a Documents folder).
-pub(crate) fn default_vault_root(app: &tauri::AppHandle) -> PathBuf {
-    app.path()
-        .document_dir()
-        .or_else(|_| app.path().home_dir())
-        .unwrap_or_else(|_| PathBuf::from("."))
-        .join("Atlas")
-}
-
 /// Lets the webview load images (captures, pasted pictures) from the vault
 /// through the asset protocol. Nothing outside the vault is reachable.
 pub(crate) fn allow_vault_files(app: &tauri::AppHandle, root: &std::path::Path) {
@@ -90,24 +65,29 @@ pub fn run() {
         .invoke_handler(builder.invoke_handler())
         .setup(move |app| {
             builder.mount_events(app);
-            let root = vault_root(app.handle());
-            let vault = match vault::Vault::open(&root) {
-                Ok(v) => Some(v),
-                Err(err) => {
-                    eprintln!("atlas: could not open vault at {}: {err}", root.display());
-                    None
-                }
-            };
-            if vault.is_some() {
+            let core = core::Core::start(core::Dirs::from_os());
+            if let Some(root) = core.vault_root() {
                 allow_vault_files(app.handle(), &root);
             }
-            let watching = vault
-                .as_ref()
-                .and_then(|_| watcher::watch(app.handle(), &root));
-            app.manage(AppState {
-                vault: Mutex::new(vault),
-                watcher: Mutex::new(watching),
+            // Forward notes changed on disk to the window.
+            let mut changes = core.subscribe();
+            let handle = app.handle().clone();
+            tauri::async_runtime::spawn(async move {
+                use tokio::sync::broadcast::error::RecvError;
+                loop {
+                    match changes.recv().await {
+                        Ok(event) => {
+                            if let Err(err) = event.emit(&handle) {
+                                eprintln!("atlas: could not notify the UI: {err}");
+                            }
+                        }
+                        // Missed some: the UI refetches on the next event anyway.
+                        Err(RecvError::Lagged(_)) => {}
+                        Err(RecvError::Closed) => break,
+                    }
+                }
             });
+            app.manage(core);
             Ok(())
         })
         .run(tauri::generate_context!())

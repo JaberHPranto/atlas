@@ -1,0 +1,392 @@
+//! Atlas's core: the open vault, its watcher, settings and tools, with one
+//! method per operation the UI can ask for. Nothing here knows how the UI is
+//! connected (Tauri today, the local server next), so each transport is a
+//! thin layer that calls these methods. Every method validates its own input.
+
+use std::path::PathBuf;
+use std::sync::{Arc, Mutex, Weak};
+
+use tokio::sync::broadcast;
+
+use crate::error::{AppError, Result};
+use crate::settings::Settings;
+use crate::transcript::{Transcript, YtDlpStatus};
+use crate::vault::index::{Backlink, NoteSummary, SearchHit};
+use crate::vault::note::NoteKind;
+use crate::vault::{Capture, Note, TreeNode, Vault, VaultInfo};
+use crate::watcher::{VaultChanged, VaultWatcher};
+
+/// Upper bound for list sizes requested by the UI.
+const MAX_LIMIT: u32 = 200;
+/// Upper bound for search queries and link targets, in bytes.
+const MAX_QUERY: usize = 500;
+/// The app's identifier: names its config and data folders. It matches the
+/// Tauri identifier, so settings and downloaded tools carry over.
+const APP_ID: &str = "dev.pranto.atlas";
+
+/// Folders Atlas uses outside the vault.
+#[derive(Debug, Clone)]
+pub struct Dirs {
+    /// Settings live here (`settings.json`).
+    pub config: PathBuf,
+    /// Downloaded tools live here (`bin/yt-dlp`).
+    pub data: PathBuf,
+    /// Where a new vault goes when none was chosen.
+    pub default_vault: PathBuf,
+}
+
+impl Dirs {
+    /// The OS's usual folders: `~/.config/<id>`, `~/.local/share/<id>` and
+    /// `~/Documents/Atlas` on Linux; `%APPDATA%\<id>` and `Documents\Atlas`
+    /// on Windows.
+    pub fn from_os() -> Self {
+        let home = dirs::home_dir().unwrap_or_else(|| PathBuf::from("."));
+        Self {
+            config: dirs::config_dir()
+                .unwrap_or_else(|| home.join(".config"))
+                .join(APP_ID),
+            data: dirs::data_dir()
+                .unwrap_or_else(|| home.join(".local/share"))
+                .join(APP_ID),
+            default_vault: dirs::document_dir().unwrap_or(home).join("Atlas"),
+        }
+    }
+
+    fn bin(&self) -> PathBuf {
+        self.data.join("bin")
+    }
+}
+
+pub struct Core {
+    dirs: Dirs,
+    /// The open vault. `None` only if opening failed at startup.
+    vault: Mutex<Option<Vault>>,
+    /// Keeps the file watcher alive; replaced when the vault moves.
+    watcher: Mutex<Option<VaultWatcher>>,
+    /// Tells every connected window which notes changed on disk.
+    changes: broadcast::Sender<VaultChanged>,
+    /// Itself, for the watcher's callback (weak, so dropping the core stops it).
+    this: Weak<Core>,
+}
+
+impl Core {
+    /// Opens the vault (`$ATLAS_VAULT`, else the folder in settings, else the
+    /// default) and starts watching it. A vault that fails to open is logged,
+    /// not fatal: the UI can still pick another folder.
+    pub fn start(dirs: Dirs) -> Arc<Self> {
+        let root = std::env::var_os("ATLAS_VAULT")
+            .map(PathBuf::from)
+            .or_else(|| {
+                crate::settings::load(&dirs.config)
+                    .vault_path
+                    .map(PathBuf::from)
+            })
+            .unwrap_or_else(|| dirs.default_vault.clone());
+        let vault = Vault::open(&root)
+            .map_err(|err| eprintln!("atlas: could not open vault at {}: {err}", root.display()))
+            .ok();
+        let opened = vault.is_some();
+        let core = Arc::new_cyclic(|this| Self {
+            dirs,
+            vault: Mutex::new(vault),
+            watcher: Mutex::new(None),
+            changes: broadcast::channel(64).0,
+            this: this.clone(),
+        });
+        if opened {
+            core.watch(&root);
+        }
+        core
+    }
+
+    /// Changes to notes on disk, for one window to forward to its UI.
+    pub fn subscribe(&self) -> broadcast::Receiver<VaultChanged> {
+        self.changes.subscribe()
+    }
+
+    /// The open vault's folder, if one is open.
+    pub fn vault_root(&self) -> Option<PathBuf> {
+        self.vault
+            .lock()
+            .ok()?
+            .as_ref()
+            .map(|v| v.root().to_path_buf())
+    }
+
+    fn with_vault<T>(&self, f: impl FnOnce(&mut Vault) -> Result<T>) -> Result<T> {
+        let mut guard = self
+            .vault
+            .lock()
+            .map_err(|_| AppError::Index("vault lock poisoned".into()))?;
+        let vault = guard.as_mut().ok_or(AppError::VaultClosed)?;
+        f(vault)
+    }
+
+    fn watch(&self, root: &std::path::Path) {
+        let this = self.this.clone();
+        let watching = crate::watcher::watch(root, move |changed| {
+            if let Some(core) = this.upgrade() {
+                core.on_disk_change(changed);
+            }
+        });
+        // Swap outside the vault lock; dropping the old watcher stops it.
+        let old = self
+            .watcher
+            .lock()
+            .map(|mut guard| std::mem::replace(&mut *guard, watching));
+        drop(old);
+    }
+
+    /// Applies files changed outside Atlas to the index and tells the windows.
+    fn on_disk_change(&self, changed: &[PathBuf]) {
+        let synced = self.with_vault(|vault| {
+            // Events for a vault that was swapped out meanwhile are stale.
+            let current: Vec<PathBuf> = changed
+                .iter()
+                .filter(|p| p.starts_with(vault.root()))
+                .cloned()
+                .collect();
+            vault.sync_paths(&current)
+        });
+        match synced {
+            // No window listening is fine: the send just has no receivers.
+            Ok(paths) if !paths.is_empty() => drop(self.changes.send(VaultChanged { paths })),
+            Ok(_) => {}
+            Err(err) => eprintln!("atlas: could not sync changed files: {err}"),
+        }
+    }
+
+    pub fn vault_info(&self) -> Result<VaultInfo> {
+        self.with_vault(|v| v.info())
+    }
+
+    pub fn vault_tree(&self) -> Result<Vec<TreeNode>> {
+        self.with_vault(|v| v.tree())
+    }
+
+    pub fn vault_reindex(&self) -> Result<VaultInfo> {
+        self.with_vault(|v| {
+            v.reindex()?;
+            v.info()
+        })
+    }
+
+    pub fn note_read(&self, path: &str) -> Result<Note> {
+        self.with_vault(|v| v.read(path))
+    }
+
+    pub fn note_save(&self, path: &str, body: &str) -> Result<NoteSummary> {
+        self.with_vault(|v| v.save(path, body))
+    }
+
+    pub fn note_create(&self, folder: &str, title: &str, kind: NoteKind) -> Result<NoteSummary> {
+        self.with_vault(|v| v.create(folder, title, kind))
+    }
+
+    pub fn folder_create(&self, parent: &str, name: &str) -> Result<String> {
+        self.with_vault(|v| v.create_folder(parent, name))
+    }
+
+    pub fn notes_recent(&self, limit: u32) -> Result<Vec<NoteSummary>> {
+        self.with_vault(|v| v.recent(limit.min(MAX_LIMIT)))
+    }
+
+    pub fn notes_search(&self, query: &str, limit: u32) -> Result<Vec<SearchHit>> {
+        if query.len() > MAX_QUERY {
+            return Err(AppError::InvalidNote("search query too long".into()));
+        }
+        self.with_vault(|v| v.search(query, limit.min(MAX_LIMIT)))
+    }
+
+    pub fn entry_rename(&self, path: &str, new_name: &str) -> Result<String> {
+        self.with_vault(|v| v.rename(path, new_name))
+    }
+
+    pub fn entry_move(&self, path: &str, to_folder: &str) -> Result<String> {
+        self.with_vault(|v| v.move_entry(path, to_folder))
+    }
+
+    /// Moves a note or folder to the vault's trash (`.atlas/trash`); nothing is erased.
+    pub fn entry_trash(&self, path: &str) -> Result<()> {
+        self.with_vault(|v| v.trash(path))
+    }
+
+    /// Notes that link to the note at `path`.
+    pub fn note_backlinks(&self, path: &str) -> Result<Vec<Backlink>> {
+        self.with_vault(|v| v.backlinks(path))
+    }
+
+    /// The note a `[[link]]` points to, or `None` if no note matches yet.
+    pub fn link_resolve(&self, target: &str) -> Result<Option<NoteSummary>> {
+        if target.len() > MAX_QUERY {
+            return Err(AppError::InvalidNote("link target too long".into()));
+        }
+        self.with_vault(|v| v.resolve_link(target))
+    }
+
+    /// Sets a note's kind and tags (tags are cleaned: no `#`, no duplicates).
+    pub fn note_set_meta(
+        &self,
+        path: &str,
+        kind: NoteKind,
+        tags: &[String],
+    ) -> Result<NoteSummary> {
+        self.with_vault(|v| v.set_meta(path, kind, tags))
+    }
+
+    pub fn settings_get(&self) -> Settings {
+        crate::settings::load(&self.dirs.config)
+    }
+
+    /// Opens (or creates) the vault at `path`, or the default location when
+    /// `path` is `None`, remembers the choice and watches the new folder.
+    pub fn vault_open(&self, path: Option<&str>) -> Result<VaultInfo> {
+        let root = match path {
+            Some(p) => crate::settings::checked_vault_dir(p)?,
+            None => self.dirs.default_vault.clone(),
+        };
+        // Open first, so a bad folder leaves the current vault untouched.
+        let opened = Vault::open(&root)?;
+        let info = opened.info()?;
+        *self
+            .vault
+            .lock()
+            .map_err(|_| AppError::Index("vault lock poisoned".into()))? = Some(opened);
+        self.watch(&root);
+        let mut settings = crate::settings::load(&self.dirs.config);
+        settings.vault_path = path.map(|_| root.to_string_lossy().into_owned());
+        crate::settings::save(&self.dirs.config, &settings)?;
+        Ok(info)
+    }
+
+    /// Recognises a YouTube link and looks up the video's title and channel.
+    pub async fn video_lookup(&self, url: &str) -> Result<crate::youtube::VideoInfo> {
+        if url.len() > 2_000 {
+            return Err(AppError::InvalidNote("link too long".into()));
+        }
+        crate::youtube::lookup(url).await
+    }
+
+    /// Creates a note for studying the video at `url` in `folder`.
+    pub fn video_note_create(&self, folder: &str, url: &str, title: &str) -> Result<NoteSummary> {
+        let id = crate::youtube::video_id(url)
+            .ok_or_else(|| AppError::InvalidNote("that isn't a YouTube link".into()))?;
+        let title = if title.trim().is_empty() {
+            format!("YouTube {id}")
+        } else {
+            title.to_owned()
+        };
+        self.with_vault(|v| v.create_video(folder, &title, &crate::youtube::watch_url(&id)))
+    }
+
+    pub fn ytdlp_status(&self) -> YtDlpStatus {
+        YtDlpStatus {
+            path: crate::transcript::find_ytdlp(&self.dirs.bin())
+                .map(|p| p.to_string_lossy().into_owned()),
+        }
+    }
+
+    /// Downloads the official yt-dlp release into Atlas's data folder.
+    pub async fn ytdlp_install(&self) -> Result<YtDlpStatus> {
+        let path = crate::transcript::install_ytdlp(&self.dirs.bin()).await?;
+        Ok(YtDlpStatus {
+            path: Some(path.to_string_lossy().into_owned()),
+        })
+    }
+
+    /// The transcript of the YouTube video at `url`: from the cache, or fetched
+    /// with yt-dlp (and cached). `refresh` skips the cache.
+    pub async fn transcript_get(&self, url: &str, refresh: bool) -> Result<Transcript> {
+        let video_id = crate::youtube::video_id(url)
+            .ok_or_else(|| AppError::InvalidNote("that isn't a YouTube link".into()))?;
+        if !refresh {
+            if let Some(cached) = self.with_vault(|v| v.cached_transcript(&video_id))? {
+                return Ok(cached);
+            }
+        }
+        let ytdlp = crate::transcript::find_ytdlp(&self.dirs.bin())
+            .ok_or_else(|| AppError::NotFound("yt-dlp".into()))?;
+        // yt-dlp takes seconds; run it off the async threads, without holding the vault.
+        let transcript =
+            tokio::task::spawn_blocking(move || crate::transcript::fetch(&ytdlp, &video_id))
+                .await
+                .map_err(|e| AppError::Io(e.to_string()))??;
+        self.with_vault(|v| v.cache_transcript(&transcript))?;
+        Ok(transcript)
+    }
+
+    /// Saves a captured video frame beside the note at `note_path`.
+    pub fn capture_save(
+        &self,
+        note_path: &str,
+        image: &image::RgbaImage,
+        seconds: f64,
+    ) -> Result<Capture> {
+        if !seconds.is_finite() {
+            return Err(AppError::InvalidNote("bad time".into()));
+        }
+        self.with_vault(|v| v.save_capture(note_path, image, seconds))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn core_in(tmp: &std::path::Path) -> Arc<Core> {
+        Core::start(Dirs {
+            config: tmp.join("config"),
+            data: tmp.join("data"),
+            default_vault: tmp.join("vault"),
+        })
+    }
+
+    #[test]
+    fn opens_the_default_vault_and_validates_input() {
+        let tmp = tempfile::tempdir().unwrap();
+        let core = core_in(tmp.path());
+        assert_eq!(core.vault_root(), Some(tmp.path().join("vault")));
+        let long = "x".repeat(MAX_QUERY + 1);
+        assert!(matches!(
+            core.notes_search(&long, 10),
+            Err(AppError::InvalidNote(_))
+        ));
+        assert!(matches!(
+            core.link_resolve(&long),
+            Err(AppError::InvalidNote(_))
+        ));
+        assert!(core.video_note_create("", "not a link", "").is_err());
+    }
+
+    #[test]
+    fn vault_open_switches_folders_and_remembers_the_choice() {
+        let tmp = tempfile::tempdir().unwrap();
+        let core = core_in(tmp.path());
+        let other = tmp.path().join("other");
+        core.vault_open(Some(&other.to_string_lossy())).unwrap();
+        assert_eq!(core.vault_root(), Some(other.clone()));
+        assert_eq!(
+            core.settings_get().vault_path.as_deref(),
+            Some(other.to_string_lossy().as_ref())
+        );
+        assert!(core.vault_open(Some("relative")).is_err());
+        // A bad folder leaves the open vault as it was.
+        assert_eq!(core.vault_root(), Some(other));
+    }
+
+    #[test]
+    fn notes_changed_on_disk_reach_subscribers() {
+        let tmp = tempfile::tempdir().unwrap();
+        let core = core_in(tmp.path());
+        let mut changes = core.subscribe();
+        std::fs::write(tmp.path().join("vault/Outside.md"), "# Outside\n").unwrap();
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+        loop {
+            match changes.try_recv() {
+                Ok(event) if event.paths.iter().any(|p| p == "Outside.md") => break,
+                _ if std::time::Instant::now() > deadline => panic!("no change event"),
+                _ => std::thread::sleep(std::time::Duration::from_millis(50)),
+            }
+        }
+    }
+}

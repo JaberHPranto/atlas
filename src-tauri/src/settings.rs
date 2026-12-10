@@ -1,12 +1,11 @@
 //! App settings, stored as JSON in the OS config folder
-//! (e.g. `~/.config/dev.atlas.app/settings.json`). Missing or unreadable
+//! (e.g. `~/.config/dev.pranto.atlas/settings.json`). Missing or unreadable
 //! settings fall back to defaults; Atlas never refuses to start over them.
 
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
-use tauri::{AppHandle, Manager};
 
 use crate::error::Result;
 
@@ -17,27 +16,17 @@ pub struct Settings {
     pub vault_path: Option<String>,
 }
 
-fn file(app: &AppHandle) -> Option<PathBuf> {
-    app.path()
-        .app_config_dir()
+/// Reads `settings.json` from `config_dir`; anything missing or broken gives defaults.
+pub fn load(config_dir: &Path) -> Settings {
+    fs::read_to_string(config_dir.join("settings.json"))
         .ok()
-        .map(|dir| dir.join("settings.json"))
-}
-
-pub fn load(app: &AppHandle) -> Settings {
-    file(app)
-        .and_then(|path| fs::read_to_string(path).ok())
         .and_then(|text| serde_json::from_str(&text).ok())
         .unwrap_or_default()
 }
 
-pub fn save(app: &AppHandle, settings: &Settings) -> Result<()> {
-    let Some(path) = file(app) else {
-        return Ok(());
-    };
-    if let Some(dir) = path.parent() {
-        fs::create_dir_all(dir)?;
-    }
+pub fn save(config_dir: &Path, settings: &Settings) -> Result<()> {
+    fs::create_dir_all(config_dir)?;
+    let path = config_dir.join("settings.json");
     let text = serde_json::to_string_pretty(settings)
         .map_err(|err| crate::error::AppError::Io(err.to_string()))?;
     fs::write(path, text)?;

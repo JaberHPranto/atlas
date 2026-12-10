@@ -31,7 +31,8 @@ tauri-plugin-dialog = "2"
 reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
 
 image = { version = "0.25", default-features = false, features = ["png"] }
-tokio = { version = "1", features = ["sync"] }
+tokio = { version = "1", features = ["sync", "rt"] }
+dirs = "6"
 
 # Frame capture: WebKitGTK's own snapshot on Linux (no PipeWire or screen-share
 # prompt), a screen region with xcap elsewhere.
