@@ -62,13 +62,28 @@ export function stopTabCapture() {
 }
 
 /**
- * The part of the tab under the box `measure` returns, as a PNG in base64
- * (no `data:` prefix). Measured after capture starts, since starting it can
- * move the page.
+ * True when the canvas is covered edge to edge. A frame is always opaque, so a
+ * see-through corner means the box reached past the captured frame (a stream
+ * started before the window changed size can be stale), and the picture would
+ * be a corner of video on black.
  */
-export async function grabTabRegion(
-  measure: () => Box | null
-): Promise<string> {
+function isFilled(
+  context: CanvasRenderingContext2D,
+  width: number,
+  height: number
+) {
+  const corners = [
+    [0, 0],
+    [width - 1, 0],
+    [0, height - 1],
+    [width - 1, height - 1],
+  ] as const;
+  return corners.every(
+    ([x, y]) => context.getImageData(x, y, 1, 1).data[3] === 255
+  );
+}
+
+async function grabOnce(measure: () => Box | null): Promise<string | null> {
   const source = await startTabCapture();
   const box = measure();
   if (!box) {
@@ -95,5 +110,31 @@ export async function grabTabRegion(
     canvas.width,
     canvas.height
   );
+  if (!isFilled(context, canvas.width, canvas.height)) {
+    return null;
+  }
   return canvas.toDataURL("image/png").split(",")[1] ?? "";
+}
+
+/**
+ * The part of the tab under the box `measure` returns, as a PNG in base64
+ * (no `data:` prefix). Measured after capture starts, since starting it can
+ * move the page. A frame that doesn't cover the box is never returned: the
+ * capture is restarted once (Chrome asks again), then it gives up with a message.
+ */
+export async function grabTabRegion(
+  measure: () => Box | null
+): Promise<string> {
+  const first = await grabOnce(measure);
+  if (first) {
+    return first;
+  }
+  stopTabCapture();
+  const second = await grabOnce(measure);
+  if (second) {
+    return second;
+  }
+  throw new Error(
+    "The captured frame didn't cover the player, so nothing was saved. Try again."
+  );
 }
