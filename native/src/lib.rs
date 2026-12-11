@@ -10,6 +10,7 @@ mod launch;
 mod secrets;
 mod server;
 mod settings;
+mod tasks;
 mod transcript;
 mod vault;
 mod watcher;
@@ -19,7 +20,7 @@ pub use launch::{launch, serve_in_foreground};
 
 #[cfg(test)]
 mod bindings {
-    use crate::{ai, secrets, settings, transcript, vault, watcher, youtube};
+    use crate::{ai, secrets, settings, tasks, transcript, vault, watcher, youtube};
 
     /// Regenerates `src/core/platform/bindings.ts`, the types the UI shares
     /// with Rust. Run with `pnpm bindings`.
@@ -41,6 +42,8 @@ mod bindings {
             .register::<ai::AiModel>()
             .register::<ai::NoteAction>()
             .register::<secrets::SecretPlace>()
+            .register::<tasks::Task>()
+            .register::<tasks::Project>()
             .register::<transcript::Transcript>()
             .register::<transcript::YtDlpStatus>()
             .register::<youtube::VideoInfo>()

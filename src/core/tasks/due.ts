@@ -1,0 +1,76 @@
+import type { Tone } from "@/design";
+
+const MONTHS = [
+  "Jan",
+  "Feb",
+  "Mar",
+  "Apr",
+  "May",
+  "Jun",
+  "Jul",
+  "Aug",
+  "Sep",
+  "Oct",
+  "Nov",
+  "Dec",
+];
+const TONES: Tone[] = ["aqua", "butter", "mint", "coral"];
+const DAY_WORD = /^(?<text>.*\S) +@(?<word>today|tomorrow)$/iu;
+
+const pad = (n: number) => String(n).padStart(2, "0");
+
+/** A local date as `YYYY-MM-DD`. */
+export const isoDate = (date: Date) =>
+  `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+
+const shifted = (now: Date, days: number) => {
+  const date = new Date(now);
+  date.setDate(date.getDate() + days);
+  return isoDate(date);
+};
+
+/**
+ * Turns a trailing `@today` or `@tomorrow` into `@YYYY-MM-DD`, so the saved
+ * line says the same thing tomorrow. Anything else is left as typed.
+ */
+export function expandDue(text: string, now = new Date()): string {
+  const found = DAY_WORD.exec(text.trim())?.groups;
+  if (!(found?.text && found.word)) {
+    return text.trim();
+  }
+  const days = found.word.toLowerCase() === "today" ? 0 : 1;
+  return `${found.text} @${shifted(now, days)}`;
+}
+
+export type DueState = "overdue" | "today" | "later";
+
+export function dueState(due: string, now = new Date()): DueState {
+  const today = isoDate(now);
+  if (due < today) {
+    return "overdue";
+  }
+  return due === today ? "today" : "later";
+}
+
+/** "Today", "Tomorrow", or "Dec 18" (with the year when it isn't this one). */
+export function dueLabel(due: string, now = new Date()): string {
+  if (due === shifted(now, 0)) {
+    return "Today";
+  }
+  if (due === shifted(now, 1)) {
+    return "Tomorrow";
+  }
+  const [year, month, day] = due.split("-");
+  const name = MONTHS[Number(month) - 1] ?? month;
+  const base = `${name} ${Number(day)}`;
+  return year === String(now.getFullYear()) ? base : `${base}, ${year}`;
+}
+
+/**
+ * A project's colour: by its place in the (alphabetical) project list, so the
+ * first four projects never share one, like subjects in the library.
+ */
+export function projectTone(path: string, allPaths: string[]): Tone {
+  const index = Math.max(0, allPaths.indexOf(path));
+  return TONES[index % TONES.length] ?? "aqua";
+}

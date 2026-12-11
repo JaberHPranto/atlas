@@ -1,4 +1,5 @@
 import {
+  CheckListIcon,
   Home01Icon,
   Search01Icon,
   Settings01Icon,
@@ -10,6 +11,7 @@ import { useVaultInfo } from "@/core/vault/queries";
 import { Icon, Kbd } from "@/design";
 import { Explorer } from "./explorer/explorer";
 import { Logo } from "./logo";
+import { ProjectsNav } from "./projects-nav";
 
 export function Sidebar({ onOpenPalette }: { onOpenPalette: () => void }) {
   const info = useVaultInfo();
@@ -55,6 +57,8 @@ export function Sidebar({ onOpenPalette }: { onOpenPalette: () => void }) {
         <Icon icon={Home01Icon} />
         Home
       </Link>
+
+      <ProjectsNav />
 
       <Explorer />
 
@@ -118,6 +122,15 @@ export function SidebarRail({ onOpenPalette }: { onOpenPalette: () => void }) {
         to="/"
       >
         <Icon icon={Home01Icon} size={18} />
+      </Link>
+      <Link
+        activeProps={{ className: "bg-raised text-text" }}
+        aria-label="Tasks"
+        className={RAIL_BUTTON}
+        title="Tasks"
+        to="/tasks"
+      >
+        <Icon icon={CheckListIcon} size={18} />
       </Link>
       <span className="flex-1" />
       <Link

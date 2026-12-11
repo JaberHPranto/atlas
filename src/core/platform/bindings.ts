@@ -122,6 +122,11 @@ export type NoteSummary = { id: string; path: string; title: string; kind: NoteK
  */
 updatedAt: number }
 
+/**
+ * A project note with its tasks.
+ */
+export type Project = { path: string; title: string; tasks: Task[] }
+
 export type SearchHit = { note: NoteSummary; 
 /**
  * A short excerpt; matched words are wrapped in `\u{2}` … `\u{3}`.
@@ -151,6 +156,24 @@ vaultPath: string | null;
  * Which AI provider and model answer AI requests.
  */
 ai: AiSettings }
+
+/**
+ * One checkbox line of a project note.
+ */
+export type Task = { 
+/**
+ * Position among the note's tasks, counting from 0. Edits name a task by
+ * this and by its title, so a stale view can't change the wrong line.
+ */
+index: number; 
+/**
+ * The text without the due date.
+ */
+title: string; done: boolean; 
+/**
+ * `YYYY-MM-DD`, if the line ends with `@YYYY-MM-DD`.
+ */
+due: string | null }
 
 export type Transcript = { videoId: string; 
 /**

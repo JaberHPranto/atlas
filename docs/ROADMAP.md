@@ -50,6 +50,8 @@ and decisions live in the SRS doc; this file tracks build order.
       (a private file where no keychain runs); Settings → AI with a connection test
 - [x] AI clean-up with a reviewable diff, summaries, Mermaid diagrams from notes (Ctrl J;
       changes marked in the note, keep or undo each)
+- [x] Tasks per project: a project is a note in `Projects`, its checkbox lines are the tasks;
+      a page per project, an All tasks view grouped by project, `@date` due dates
 - [ ] Highlights and annotations on your own notes
 - [ ] Local dictation with whisper.cpp
 

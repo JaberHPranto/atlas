@@ -44,6 +44,15 @@ async function call<T>(
 }
 
 export const httpVault: VaultApi = {
+  addTask: (path, text) => call("task_add", { path, text }),
+  createProject: (name) => call("project_create", { name }),
+  editTask: (path, task, text) =>
+    call("task_edit", { path, index: task.index, title: task.title, text }),
+  projects: () => call("projects_list"),
+  removeTask: (path, task) =>
+    call("task_remove", { path, index: task.index, title: task.title }),
+  toggleTask: (path, task) =>
+    call("task_toggle", { path, index: task.index, title: task.title }),
   aiConfigure: (ai) => call("ai_configure", { ai }),
   aiModels: () => call("ai_models"),
   aiNote: (action, title, markdown) =>

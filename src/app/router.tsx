@@ -10,6 +10,8 @@ import { NoteView } from "@/features/note/note-view";
 import { StudyVideoDialog } from "@/features/note/study-video-dialog";
 import { SettingsView } from "@/features/settings/settings-view";
 import { AppShell } from "@/features/shell/app-shell";
+import { AllTasksView } from "@/features/tasks/all-tasks-view";
+import { ProjectView } from "@/features/tasks/project-view";
 
 /** The app layer composes features: the shell, plus dialogs any feature can open. */
 const rootRoute = createRootRoute({
@@ -57,6 +59,23 @@ const boardRoute = createRoute({
   },
 });
 
+/** Every project's open tasks, grouped by project. */
+const tasksRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/tasks",
+  component: AllTasksView,
+});
+
+/** `/project/Projects/Atlas.md`: one project's tasks; the splat is its note's path. */
+const projectRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/project/$",
+  component: function ProjectRoute() {
+    const { _splat } = projectRoute.useParams();
+    return <ProjectView key={_splat} path={_splat ?? ""} />;
+  },
+});
+
 const settingsRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/settings",
@@ -67,6 +86,8 @@ const routeTree = rootRoute.addChildren([
   homeRoute,
   noteRoute,
   boardRoute,
+  tasksRoute,
+  projectRoute,
   settingsRoute,
 ]);
 

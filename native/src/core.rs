@@ -12,6 +12,7 @@ use crate::ai::{AiModel, AiProvider, AiSettings, AiStatus, Prompt, Route};
 use crate::error::{AppError, Result};
 use crate::secrets::Secrets;
 use crate::settings::Settings;
+use crate::tasks::{self, Project, PROJECTS_FOLDER};
 use crate::transcript::{Transcript, YtDlpStatus};
 use crate::vault::index::{Backlink, NoteSummary, SearchHit};
 use crate::vault::note::NoteKind;
@@ -22,6 +23,17 @@ use crate::watcher::{VaultChanged, VaultWatcher};
 const MAX_LIMIT: u32 = 200;
 /// Upper bound for search queries and link targets, in bytes.
 const MAX_QUERY: usize = 500;
+/// Longest project name, in characters.
+const MAX_NAME: usize = 100;
+
+/// A project note and the tasks written in its `body`.
+fn project_of(summary: &NoteSummary, body: &str) -> Project {
+    Project {
+        path: summary.path.clone(),
+        title: summary.title.clone(),
+        tasks: tasks::tasks_of(body),
+    }
+}
 /// The app's identifier: names its config and data folders. It matches the
 /// old Tauri identifier, so settings and downloaded tools carry over.
 const APP_ID: &str = "dev.pranto.atlas";
@@ -237,6 +249,74 @@ impl Core {
         tags: &[String],
     ) -> Result<NoteSummary> {
         self.with_vault(|v| v.set_meta(path, kind, tags))
+    }
+
+    // ---- Tasks: checkbox lines in the notes of the Projects folder ----
+
+    /// Every project (a note in `Projects`) with its tasks.
+    pub fn projects_list(&self) -> Result<Vec<Project>> {
+        self.with_vault(|v| {
+            v.notes_in(PROJECTS_FOLDER)?
+                .iter()
+                .map(|summary| {
+                    let note = v.read(&summary.path)?;
+                    Ok(project_of(summary, &note.body))
+                })
+                .collect()
+        })
+    }
+
+    /// Makes a new project note called `name`, creating the folder if needed.
+    pub fn project_create(&self, name: &str) -> Result<Project> {
+        let name = name.trim();
+        if name.is_empty() || name.chars().count() > MAX_NAME {
+            return Err(AppError::InvalidNote("a project needs a short name".into()));
+        }
+        self.with_vault(|v| {
+            match v.create_folder("", PROJECTS_FOLDER) {
+                Ok(_) | Err(AppError::AlreadyExists(_)) => {}
+                Err(err) => return Err(err),
+            }
+            let summary = v.create(PROJECTS_FOLDER, name, NoteKind::Note)?;
+            Ok(project_of(&summary, ""))
+        })
+    }
+
+    /// Changes the task lines of a project note: `change` gets the body and
+    /// returns the new one. Read, change and save happen under one lock.
+    fn edit_project(
+        &self,
+        path: &str,
+        change: impl FnOnce(&str) -> Result<String>,
+    ) -> Result<Project> {
+        let in_projects = path
+            .strip_prefix(PROJECTS_FOLDER)
+            .and_then(|rest| rest.strip_prefix('/'))
+            .is_some_and(|name| name.ends_with(".md") && !name.contains('/'));
+        if !in_projects {
+            return Err(AppError::InvalidPath(format!("{path} is not a project")));
+        }
+        self.with_vault(|v| {
+            let body = change(&v.read(path)?.body)?;
+            let summary = v.save(path, &body)?;
+            Ok(project_of(&summary, &body))
+        })
+    }
+
+    pub fn task_add(&self, path: &str, text: &str) -> Result<Project> {
+        self.edit_project(path, |body| tasks::add(body, text))
+    }
+
+    pub fn task_toggle(&self, path: &str, index: u32, title: &str) -> Result<Project> {
+        self.edit_project(path, |body| tasks::toggle(body, index, title))
+    }
+
+    pub fn task_edit(&self, path: &str, index: u32, title: &str, text: &str) -> Result<Project> {
+        self.edit_project(path, |body| tasks::edit(body, index, title, text))
+    }
+
+    pub fn task_remove(&self, path: &str, index: u32, title: &str) -> Result<Project> {
+        self.edit_project(path, |body| tasks::remove(body, index, title))
     }
 
     pub fn settings_get(&self) -> Settings {

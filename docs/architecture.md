@@ -160,6 +160,19 @@ the data folder and Settings says so (`ATLAS_SECRET_STORE=file` forces this). Th
 written and checked by Rust only: the UI can set or remove it and learns only where it is
 kept. Model names are checked as plain ids, so one can never pass as a CLI flag.
 
+## Tasks
+
+A project is a note in the `Projects` folder and its tasks are the top-level `- [ ]` /
+`- [x]` lines in it, so the same file is a note you can write in and a task list. A trailing
+`@YYYY-MM-DD` is the due date. `native/src/tasks.rs` reads and edits those lines as plain
+text (code fences, sub-lists and the rest of the note are left alone, line endings are kept);
+`Core` reads, changes and saves the note under one vault lock and answers with the updated
+project. An edit names a task by its position and its title, so a view that is out of date
+gets an error and reloads instead of changing the wrong line. Only notes directly inside
+`Projects` take task edits. The UI has a page per project (`/project/Projects/<name>.md`) and
+an All tasks view (`/tasks`) grouped by project; the browser mock keeps a TypeScript copy of
+the line rules in `src/core/tasks/markdown.ts`.
+
 ## Errors
 
 Every command returns `Result<T, AppError>`. `AppError` serialises as `{ kind, message }`;

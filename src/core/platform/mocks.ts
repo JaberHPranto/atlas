@@ -1,4 +1,11 @@
 import {
+  addTask,
+  editTask,
+  removeTask,
+  tasksOf,
+  toggleTask,
+} from "@/core/tasks/markdown";
+import {
   extractLinks,
   linkKey,
   noteKeys,
@@ -14,6 +21,7 @@ import type {
   NoteAction,
   NoteKind,
   NoteSummary,
+  Project,
   SearchHit,
   TreeNode,
   VaultApi,
@@ -54,6 +62,24 @@ const SEED: [string, string, NoteKind, string][] = [
     "Consistent hashing",
     "concept",
     "Virtual nodes keep rebalancing small.\n",
+  ],
+  [
+    "Projects",
+    "Atlas",
+    "note",
+    "My study app.\n\n- [ ] Try AI clean-up on a real note @2026-12-11\n- [ ] Check Chrome app window memory @2026-12-09\n- [ ] Highlights and annotations @2026-12-18\n- [ ] Dictation with whisper.cpp\n- [x] Mermaid blocks and wireframe shapes\n- [x] AI provider and Settings\n",
+  ],
+  [
+    "Projects",
+    "Sippy Paws",
+    "note",
+    "- [ ] Reminder notifications\n- [ ] Streak widget on home\n- [ ] Fix timezone on journal dates\n",
+  ],
+  [
+    "Projects",
+    "OddPair",
+    "note",
+    "- [ ] Polish the invite flow\n- [ ] AI credits page @2026-12-20\n",
   ],
 ];
 
@@ -159,7 +185,12 @@ export function createMockVault(): VaultApi {
       (ai.hasKey && ai.settings.openrouterModel !== null),
   });
   const captures = new Map<string, string>();
-  const folders = new Set(["System Design", "AI Design", "Concepts"]);
+  const folders = new Set([
+    "System Design",
+    "AI Design",
+    "Concepts",
+    "Projects",
+  ]);
   const notes = new Map<string, MockNote>();
 
   const put = (
@@ -308,6 +339,28 @@ export function createMockVault(): VaultApi {
       const hit = extractLinks(n.body).find((l) => keys.has(linkKey(l.target)));
       return hit ? [{ note: n.summary, context: hit.line }] : [];
     });
+  };
+
+  /** Projects: the notes directly in `Projects`, with the tasks written in them. */
+  const projectOf = (note: MockNote): Project => ({
+    path: note.summary.path,
+    title: note.summary.title,
+    tasks: tasksOf(note.body),
+  });
+  const editProject = (path: string, change: (body: string) => string) => {
+    if (
+      !(
+        path.startsWith("Projects/") &&
+        path.endsWith(".md") &&
+        !path.slice("Projects/".length).includes("/")
+      )
+    ) {
+      fail("invalidPath", `${path} is not a project`);
+    }
+    const note = getNote(path);
+    note.body = change(note.body);
+    note.summary = { ...note.summary, updatedAt: nowSecs() };
+    return projectOf(note);
   };
 
   const resolveLink = (target: string) => {
@@ -485,6 +538,34 @@ export function createMockVault(): VaultApi {
           );
         }
       }),
+    projects: () =>
+      later(() =>
+        [...notes.values()]
+          .filter((n) => n.summary.folder === "Projects")
+          .sort((a, b) =>
+            a.summary.title
+              .toLowerCase()
+              .localeCompare(b.summary.title.toLowerCase())
+          )
+          .map(projectOf)
+      ),
+    createProject: (name) =>
+      later(() => {
+        const title = name.trim();
+        if (!title || [...title].length > 100) {
+          fail("invalidNote", "a project needs a short name");
+        }
+        folders.add("Projects");
+        return projectOf(getNote(create("Projects", title, "note").path));
+      }),
+    addTask: (path, text) =>
+      later(() => editProject(path, (b) => addTask(b, text))),
+    toggleTask: (path, task) =>
+      later(() => editProject(path, (b) => toggleTask(b, task))),
+    editTask: (path, task, text) =>
+      later(() => editProject(path, (b) => editTask(b, task, text))),
+    removeTask: (path, task) =>
+      later(() => editProject(path, (b) => removeTask(b, task))),
     read: (path) => later(() => structuredClone(getNote(path))),
     save: (path, body) =>
       later(() => {

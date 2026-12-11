@@ -9,8 +9,10 @@ import type {
   NoteAction,
   NoteKind,
   NoteSummary,
+  Project,
   SearchHit,
   Settings,
+  Task,
   Transcript,
   TreeNode,
   VaultInfo,
@@ -31,10 +33,12 @@ export type {
   NoteAction,
   NoteKind,
   NoteSummary,
+  Project,
   SearchHit,
   SecretPlace,
   Segment,
   Settings,
+  Task,
   Transcript,
   TreeNode,
   VaultInfo,
@@ -44,6 +48,8 @@ export type {
 
 /** Everything the UI can ask the vault. Implemented by the local server (http.ts) and by the browser mock. */
 export interface VaultApi {
+  /** Adds a task to a project; `text` may end with `@YYYY-MM-DD`. Resolves to the updated project. */
+  addTask: (path: string, text: string) => Promise<Project>;
   /** Saves which AI provider and model answer. */
   aiConfigure: (ai: AiSettings) => Promise<AiStatus>;
   /** The models OpenRouter offers. */
@@ -75,12 +81,16 @@ export interface VaultApi {
   createFolder: (parent: string, name: string) => Promise<string>;
   /** Creates an empty board that belongs to a note; `src` is its picture, for Markdown. */
   createNoteBoard: (notePath: string, title: string) => Promise<Capture>;
+  /** Makes a project (a note in the Projects folder) called `name`. */
+  createProject: (name: string) => Promise<Project>;
   /** Creates a video note in `folder` for the YouTube link `url`. */
   createVideoNote: (
     folder: string,
     url: string,
     title: string
   ) => Promise<NoteSummary>;
+  /** Changes a task's text (and due date). `task` is the task as the UI last saw it. */
+  editTask: (path: string, task: Task, text: string) => Promise<Project>;
   /** A URL the webview can load for a file inside the vault (an image). */
   fileUrl: (absolutePath: string) => string;
   info: () => Promise<VaultInfo>;
@@ -101,10 +111,14 @@ export interface VaultApi {
   open: (path: string | null) => Promise<VaultInfo>;
   /** Asks the user for a folder; null if they cancel or there is no picker. */
   pickFolder: () => Promise<string | null>;
+  /** Every project with its tasks. */
+  projects: () => Promise<Project[]>;
   read: (path: string) => Promise<Note>;
   /** A board's scene: Excalidraw JSON, as text. */
   readBoard: (path: string) => Promise<string>;
   recent: (limit: number) => Promise<NoteSummary[]>;
+  /** Deletes a task's line. */
+  removeTask: (path: string, task: Task) => Promise<Project>;
   /** Renames a note or folder; resolves to its new path. */
   rename: (path: string, newName: string) => Promise<string>;
   /** The note a `[[link]]` target points to, or null if none matches yet. */
@@ -134,6 +148,8 @@ export interface VaultApi {
     tags: string[]
   ) => Promise<NoteSummary>;
   settings: () => Promise<Settings>;
+  /** Ticks or unticks a task. */
+  toggleTask: (path: string, task: Task) => Promise<Project>;
   /**
    * The transcript of a YouTube video, cached after the first fetch. Fails
    * with `notFound` "yt-dlp" when yt-dlp isn't installed.

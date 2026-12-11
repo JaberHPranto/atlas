@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
-import type { Note, NoteKind } from "@/core/platform";
+import type { Note, NoteKind, Project, Task } from "@/core/platform";
 import { vault } from "@/core/platform";
 import type { Box } from "@/core/video/tab-capture";
 import { grabTabRegion } from "@/core/video/tab-capture";
@@ -20,6 +20,7 @@ const vaultKeys = {
   link: (target: string) =>
     [...vaultKeys.all, "link", linkKey(target)] as const,
   backlinks: (path: string) => [...vaultKeys.all, "backlinks", path] as const,
+  projects: () => [...vaultKeys.all, "projects"] as const,
 };
 
 export const useVaultInfo = () =>
@@ -346,3 +347,63 @@ export const useCaptureFrame = (notePath: string) =>
         input.seconds
       ),
   });
+
+/** Every project (a note in the Projects folder) with its tasks. */
+export const useProjects = () =>
+  useQuery({
+    queryKey: vaultKeys.projects(),
+    queryFn: () => vault.projects(),
+  });
+
+/**
+ * A change to one project's tasks. The answer is the updated project, so the
+ * list is patched in place instead of refetched. The note itself changed on
+ * disk, so a cached copy is marked stale for the next time its editor opens.
+ */
+function useProjectMutation<A>(fn: (args: A) => Promise<Project>) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: fn,
+    onSuccess: (project) => {
+      client.setQueryData<Project[]>(vaultKeys.projects(), (old) =>
+        old?.map((p) => (p.path === project.path ? project : p))
+      );
+      client.invalidateQueries({
+        queryKey: vaultKeys.note(project.path),
+        refetchType: "none",
+      });
+      client.invalidateQueries({ queryKey: [...vaultKeys.all, "recent"] });
+    },
+    // A refused change usually means the note was edited since the list loaded.
+    onError: () => client.invalidateQueries({ queryKey: vaultKeys.projects() }),
+  });
+}
+
+interface TaskTarget {
+  path: string;
+  task: Task;
+}
+
+export const useAddTask = () =>
+  useProjectMutation((input: { path: string; text: string }) =>
+    vault.addTask(input.path, input.text)
+  );
+
+export const useToggleTask = () =>
+  useProjectMutation((input: TaskTarget) =>
+    vault.toggleTask(input.path, input.task)
+  );
+
+export const useEditTask = () =>
+  useProjectMutation((input: TaskTarget & { text: string }) =>
+    vault.editTask(input.path, input.task, input.text)
+  );
+
+export const useRemoveTask = () =>
+  useProjectMutation((input: TaskTarget) =>
+    vault.removeTask(input.path, input.task)
+  );
+
+/** A new project also adds a note and (the first time) the Projects folder. */
+export const useCreateProject = () =>
+  useVaultMutation((name: string) => vault.createProject(name));

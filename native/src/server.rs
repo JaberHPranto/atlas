@@ -412,6 +412,48 @@ async fn dispatch(core: &Core, command: &str, args: Value) -> Result<Value> {
             }
             to_json(core.ai_set_key(parse::<Key>(args)?.key.as_deref()).await?)
         }
+        "projects_list" => to_json(core.projects_list()?),
+        "project_create" => {
+            #[derive(Deserialize)]
+            struct Name {
+                name: String,
+            }
+            to_json(core.project_create(&parse::<Name>(args)?.name)?)
+        }
+        "task_add" => {
+            #[derive(Deserialize)]
+            struct Add {
+                path: String,
+                text: String,
+            }
+            let a: Add = parse(args)?;
+            to_json(core.task_add(&a.path, &a.text)?)
+        }
+        "task_toggle" | "task_remove" => {
+            #[derive(Deserialize)]
+            struct Pick {
+                path: String,
+                index: u32,
+                title: String,
+            }
+            let a: Pick = parse(args)?;
+            to_json(if command == "task_toggle" {
+                core.task_toggle(&a.path, a.index, &a.title)?
+            } else {
+                core.task_remove(&a.path, a.index, &a.title)?
+            })
+        }
+        "task_edit" => {
+            #[derive(Deserialize)]
+            struct Edit {
+                path: String,
+                index: u32,
+                title: String,
+                text: String,
+            }
+            let a: Edit = parse(args)?;
+            to_json(core.task_edit(&a.path, a.index, &a.title, &a.text)?)
+        }
         "ai_models" => to_json(core.ai_models().await?),
         "ai_test" => to_json(core.ai_test().await?),
         "ai_note" => {
@@ -761,6 +803,90 @@ mod tests {
             .unwrap()
             .join("Flow.excalidraw.svg")
             .is_file());
+    }
+
+    #[tokio::test]
+    async fn projects_and_tasks_are_checkbox_lines_in_notes() {
+        let tmp = tempfile::tempdir().unwrap();
+        let (app, core) = app(tmp.path());
+        let send = |uri: &str, json: &str| {
+            request("POST", uri)
+                .header(header::COOKIE, "atlas_session=secret")
+                .body(Body::from(json.to_owned()))
+                .unwrap()
+        };
+        let created = app
+            .clone()
+            .oneshot(send("/api/project_create", r#"{"name":"Atlas"}"#))
+            .await
+            .unwrap();
+        let created = body(created).await;
+        assert!(
+            created.contains(r#""path":"Projects/Atlas.md""#),
+            "{created}"
+        );
+        assert!(created.contains(r#""tasks":[]"#), "{created}");
+
+        let added = app
+            .clone()
+            .oneshot(send(
+                "/api/task_add",
+                r#"{"path":"Projects/Atlas.md","text":"Ship it @2026-12-18"}"#,
+            ))
+            .await
+            .unwrap();
+        let added = body(added).await;
+        assert!(added.contains(r#""title":"Ship it""#), "{added}");
+        assert!(added.contains(r#""due":"2026-12-18""#), "{added}");
+
+        let toggled = app
+            .clone()
+            .oneshot(send(
+                "/api/task_toggle",
+                r#"{"path":"Projects/Atlas.md","index":0,"title":"Ship it"}"#,
+            ))
+            .await
+            .unwrap();
+        assert!(body(toggled).await.contains(r#""done":true"#));
+        let file =
+            std::fs::read_to_string(core.vault_root().unwrap().join("Projects/Atlas.md")).unwrap();
+        assert!(file.contains("- [x] Ship it @2026-12-18"), "{file}");
+
+        // A view that saw an older list can't change the wrong line.
+        let stale = app
+            .clone()
+            .oneshot(send(
+                "/api/task_toggle",
+                r#"{"path":"Projects/Atlas.md","index":0,"title":"Old title"}"#,
+            ))
+            .await
+            .unwrap();
+        assert_eq!(stale.status(), StatusCode::BAD_REQUEST);
+
+        // Only notes in Projects take tasks.
+        let elsewhere = app
+            .clone()
+            .oneshot(send(
+                "/api/task_add",
+                r#"{"path":"Welcome to Atlas.md","text":"Nope"}"#,
+            ))
+            .await
+            .unwrap();
+        assert_eq!(elsewhere.status(), StatusCode::BAD_REQUEST);
+        let nested = app
+            .clone()
+            .oneshot(send(
+                "/api/task_add",
+                r#"{"path":"Projects/../Welcome to Atlas.md","text":"Nope"}"#,
+            ))
+            .await
+            .unwrap();
+        assert_eq!(nested.status(), StatusCode::BAD_REQUEST);
+
+        let list = app.oneshot(send("/api/projects_list", "{}")).await.unwrap();
+        let list = body(list).await;
+        assert!(list.contains(r#""title":"Atlas""#), "{list}");
+        assert!(!list.contains("Welcome"), "{list}");
     }
 
     #[tokio::test]

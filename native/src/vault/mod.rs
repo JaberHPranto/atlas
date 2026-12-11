@@ -643,6 +643,18 @@ impl Vault {
     }
 
     /// The note a `[[link]]` target points to, if any.
+    /// The notes directly inside `folder` (not in its subfolders), by title.
+    pub fn notes_in(&self, folder: &str) -> Result<Vec<NoteSummary>> {
+        let mut notes: Vec<NoteSummary> = self
+            .index
+            .notes_under(folder)?
+            .into_iter()
+            .filter(|n| n.folder == folder)
+            .collect();
+        notes.sort_by_key(|n| n.title.to_lowercase());
+        Ok(notes)
+    }
+
     pub fn resolve_link(&self, target: &str) -> Result<Option<NoteSummary>> {
         self.index.resolve(target)
     }
