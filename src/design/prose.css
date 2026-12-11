@@ -140,6 +140,37 @@
   --marker: var(--marker-coral);
 }
 
+/* A note on a highlight (`==text=={aqua: note}`): a dashed underline, and the
+   note in a small card while the pointer rests on it. */
+.atlas-prose mark[data-note] {
+  position: relative;
+  text-decoration: underline dashed;
+  text-decoration-thickness: 1px;
+  text-decoration-color: var(--text-faint);
+  text-underline-offset: 3px;
+}
+
+.atlas-prose mark[data-note]:hover::after {
+  position: absolute;
+  bottom: calc(100% + 6px);
+  left: 0;
+  z-index: 20;
+  width: max-content;
+  max-width: min(320px, 70vw);
+  padding: 6px 10px;
+  font-size: 12.5px;
+  font-weight: 500;
+  line-height: 1.45;
+  color: var(--text);
+  white-space: normal;
+  pointer-events: none;
+  content: attr(data-note);
+  background: var(--window);
+  border: 1px solid var(--line-strong);
+  border-radius: 10px;
+  box-shadow: var(--shadow-pop);
+}
+
 /* The block being dragged or picked from its handle. */
 .atlas-prose .ProseMirror-selectednode {
   outline: 2px solid var(--soft-aqua);

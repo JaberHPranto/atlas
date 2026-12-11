@@ -6,9 +6,12 @@ export type HighlightTone = (typeof HIGHLIGHT_TONES)[number];
 
 const TONE_WORDS = HIGHLIGHT_TONES.filter((t) => t !== "butter").join("|");
 
-/** `==text==`, optionally followed by `{aqua}`, `{mint}` or `{coral}`. */
+/**
+ * `==text==`, optionally followed by a colour `{aqua}`, a note `{butter: why}`
+ * or both `{coral: why}`. A bare `{butter}` is not a colour, so it stays text.
+ */
 const HIGHLIGHT = new RegExp(
-  `^==(?!\\s)(?<text>[^=]*[^=\\s])==(?:\\{(?<tone>${TONE_WORDS})\\})?`,
+  `^==(?!\\s)(?<text>[^=]*[^=\\s])==(?:\\{(?:(?<tone>${TONE_WORDS})|(?<noteTone>butter|${TONE_WORDS})?:[ ]?(?<note>[^{}\\n]*[^{}\\s]))\\})?`,
   "u"
 );
 
@@ -16,10 +19,28 @@ function toneOf(value: unknown): HighlightTone | null {
   return HIGHLIGHT_TONES.find((t) => t === value && t !== "butter") ?? null;
 }
 
+/** A note is one short line: no braces (they end it in the file) and no breaks. */
+export function cleanNote(value: unknown): string | null {
+  if (typeof value !== "string") {
+    return null;
+  }
+  const note = value.replace(/[{}]/gu, "").replace(/\s+/gu, " ").trim();
+  return note || null;
+}
+
+/** What follows the closing `==` in the file: `{aqua}`, `{butter: note}` or `{coral: note}`. */
+function suffix(tone: HighlightTone | null, note: string | null): string {
+  if (note) {
+    return `{${tone ?? "butter"}: ${note}}`;
+  }
+  return tone ? `{${tone}}` : "";
+}
+
 /**
- * The highlight mark with four colours. Markdown stays plain: `==text==` is
- * the default marker and `==text=={coral}` picks another, so the file reads
- * fine in any editor that only knows `==`.
+ * The highlight mark with four colours and an optional note. Markdown stays
+ * plain: `==text==` is the default marker, `==text=={coral}` picks another
+ * and `==text=={coral: check this}` adds a note, so the file reads fine in
+ * any editor that only knows `==`.
  */
 export const ToneHighlight = Highlight.extend({
   addAttributes() {
@@ -32,16 +53,25 @@ export const ToneHighlight = Highlight.extend({
           return name ? { "data-tone": name } : {};
         },
       },
+      note: {
+        default: null,
+        parseHTML: (element) => cleanNote(element.getAttribute("data-note")),
+        renderHTML: ({ note }) => {
+          const text = cleanNote(note);
+          return text ? { "data-note": text } : {};
+        },
+      },
     };
   },
-  renderMarkdown: (node, h) => {
-    const tone = toneOf(node.attrs?.tone);
-    return `==${h.renderChildren(node)}==${tone ? `{${tone}}` : ""}`;
+  renderMarkdown: (node, h) =>
+    `==${h.renderChildren(node)}==${suffix(toneOf(node.attrs?.tone), cleanNote(node.attrs?.note))}`,
+  parseMarkdown: (token, h) => {
+    const { tone, note } = token as { tone?: string; note?: string };
+    return h.applyMark("highlight", h.parseInline(token.tokens ?? []), {
+      tone: toneOf(tone),
+      note: cleanNote(note),
+    });
   },
-  parseMarkdown: (token, h) =>
-    h.applyMark("highlight", h.parseInline(token.tokens ?? []), {
-      tone: toneOf((token as { tone?: string }).tone),
-    }),
   markdownTokenizer: {
     name: "highlight",
     level: "inline",
@@ -51,13 +81,14 @@ export const ToneHighlight = Highlight.extend({
       if (!match?.groups) {
         return;
       }
-      const { text: inner = "", tone = null } = match.groups;
+      const { text: inner = "", tone, noteTone, note } = match.groups;
       const text = inner.trim();
       return {
         type: "highlight",
         raw: match[0],
         text,
-        tone,
+        tone: tone ?? noteTone ?? null,
+        note: note ?? null,
         tokens: h.inlineTokens(text),
       };
     },

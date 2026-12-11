@@ -55,7 +55,8 @@ and decisions live in the SRS doc; this file tracks build order.
       `#tags` and `!high|!medium|!low` priority, a details panel, ordering and a tag filter
 - [x] Highlight colours on your own notes: `==text==` or `==text=={aqua|mint|coral}`, picked from the
       selection toolbar
-- [ ] Annotations on a highlight (a comment stored inline, e.g. `=={note: ...}`)
+- [x] Annotations on a highlight: `==text=={aqua: why}` (or `{butter: why}` for the default colour), added
+      from the highlight row of the selection toolbar, shown as a card on hover
 - [ ] Local dictation with whisper.cpp
 - [x] Reading mode on video notes: Video / Board / Note switch (Alt+R), Note hides the study side
 - [x] Scratchpad: Ctrl+; opens a small floating pad; each line is a checkbox in `Projects/Scratchpad.md`

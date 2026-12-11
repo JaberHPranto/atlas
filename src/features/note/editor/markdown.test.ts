@@ -54,6 +54,20 @@ describe("note Markdown round-trip", () => {
     expect(roundTrip("==a=={butter}")).toBe("==a=={butter}");
   });
 
+  it("keeps a note on a highlight, with or without a colour", () => {
+    const md =
+      "==plain=={butter: ask about retries} and ==cool=={aqua: see the **docs**} and ==warm=={coral}";
+    const out = roundTrip(md);
+    expect(out).toBe(md);
+    expect(roundTrip(out)).toBe(out);
+  });
+
+  it("leaves braces that are not a note as text", () => {
+    expect(roundTrip("==a=={butter} and ==b=={nope: x}")).toBe(
+      "==a=={butter} and ==b=={nope: x}"
+    );
+  });
+
   it("keeps highlights, to-dos and code", () => {
     const md =
       "==remember this==\n\n- [x] done\n- [ ] todo\n\n```ts\nconst a = 1;\n```";
