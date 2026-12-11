@@ -1,11 +1,12 @@
 import { Cancel01Icon } from "@hugeicons/core-free-icons";
 import { Outlet, useNavigate } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { setZen, toggleSidebar, toggleZen, useUiPref } from "@/core/ui/prefs";
-import { onPaletteRequest } from "@/core/ui/requests";
+import { onPaletteRequest, onScratchpadRequest } from "@/core/ui/requests";
 import { useVaultChanges } from "@/core/vault/queries";
 import { cx, Icon, Kbd, Panel } from "@/design";
 import { CommandPalette } from "./command-palette";
+import { Scratchpad } from "./scratchpad";
 import { Sidebar, SidebarRail } from "./sidebar";
 
 /** The full sidebar, or its slim rail when folded away. */
@@ -33,10 +34,13 @@ export function AppShell() {
   const zen = useUiPref("zen");
   const sidebarOpen = useUiPref("sidebar");
   const [paletteOpen, setPaletteOpen] = useState(false);
+  const [scratchOpen, setScratchOpen] = useState(false);
+  const closeScratchpad = useCallback(() => setScratchOpen(false), []);
   useVaultChanges();
   useEffect(() => onPaletteRequest(() => setPaletteOpen(true)), []);
+  useEffect(() => onScratchpadRequest(() => setScratchOpen(true)), []);
 
-  // App-wide shortcuts: Ctrl+K palette, Ctrl+. zen mode, Ctrl+, settings.
+  // App-wide shortcuts: Ctrl+K palette, Ctrl+. zen mode, Ctrl+, settings, Ctrl+; scratchpad.
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (!(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey) {
@@ -46,6 +50,7 @@ export function AppShell() {
         k: () => setPaletteOpen((open) => !open),
         ".": toggleZen,
         ",": () => navigate({ to: "/settings" }),
+        ";": () => setScratchOpen((open) => !open),
       }[event.key.toLowerCase()];
       if (action) {
         event.preventDefault();
@@ -113,6 +118,7 @@ export function AppShell() {
         onClose={() => setPaletteOpen(false)}
         open={paletteOpen}
       />
+      <Scratchpad onClose={closeScratchpad} open={scratchOpen} />
     </div>
   );
 }

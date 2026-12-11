@@ -1,6 +1,7 @@
 import {
   CanvasIcon,
   CenterFocusIcon,
+  Edit02Icon,
   FolderAddIcon,
   Home01Icon,
   Moon02Icon,
@@ -24,7 +25,11 @@ import {
   toggleZen,
   useUiPref,
 } from "@/core/ui/prefs";
-import { requestNewEntry, requestStudyVideo } from "@/core/ui/requests";
+import {
+  requestNewEntry,
+  requestScratchpad,
+  requestStudyVideo,
+} from "@/core/ui/requests";
 import { parseSnippet } from "@/core/vault/format";
 import { useRecentNotes, useSearch, useVaultTree } from "@/core/vault/queries";
 import { boardsMatching } from "@/core/vault/tree";
@@ -113,6 +118,14 @@ export function CommandPalette({ open, onClose }: CommandPaletteProps) {
       icon: PlayIcon,
       keywords: ["youtube", "watch", "lecture", "talk", "link"],
       run: requestStudyVideo,
+    },
+    {
+      id: "scratchpad",
+      title: "Scratchpad",
+      icon: Edit02Icon,
+      hint: "Ctrl ;",
+      keywords: ["quick", "note", "jot", "later", "remember", "todo"],
+      run: requestScratchpad,
     },
     {
       id: "sidebar",

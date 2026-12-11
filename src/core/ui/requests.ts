@@ -6,6 +6,7 @@
 const NEW_ENTRY = "atlas:new-entry";
 const OPEN_PALETTE = "atlas:open-palette";
 const STUDY_VIDEO = "atlas:study-video";
+const SCRATCHPAD = "atlas:scratchpad";
 const EDIT_BOARD = "atlas:edit-board";
 const BOARD_SAVED = "atlas:board-saved";
 
@@ -65,4 +66,14 @@ export function onBoardSaved(handler: (path: string) => void) {
     handler((event as CustomEvent<string>).detail);
   window.addEventListener(BOARD_SAVED, listener);
   return () => window.removeEventListener(BOARD_SAVED, listener);
+}
+
+/** Opens the quick scratchpad (Ctrl ;). */
+export function requestScratchpad() {
+  window.dispatchEvent(new Event(SCRATCHPAD));
+}
+
+export function onScratchpadRequest(handler: () => void) {
+  window.addEventListener(SCRATCHPAD, handler);
+  return () => window.removeEventListener(SCRATCHPAD, handler);
 }
