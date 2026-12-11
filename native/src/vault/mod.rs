@@ -643,11 +643,10 @@ impl Vault {
         let stem = stem_of(&note);
         let dir = self.root.join("_attachments").join(&stem);
         fs::create_dir_all(&dir)?;
-        let file = crate::capture::capture_path(&dir, &stem, seconds);
-        let tmp = file.with_extension("png.tmp");
-        image
-            .save_with_format(&tmp, image::ImageFormat::Png)
-            .map_err(|e| AppError::Io(e.to_string()))?;
+        let (bytes, ext) = crate::capture::encode(image)?;
+        let file = crate::capture::capture_path(&dir, &stem, seconds, ext);
+        let tmp = file.with_extension(format!("{ext}.tmp"));
+        fs::write(&tmp, bytes)?;
         fs::rename(&tmp, &file)?;
         let path = self.relative(&file)?;
         let depth = note_path.matches('/').count();
@@ -1069,6 +1068,33 @@ mod tests {
         assert!(vault
             .save_capture("../outside.md", &image::RgbaImage::new(1, 1), 0.0)
             .is_err());
+    }
+
+    #[test]
+    fn photographic_frames_are_saved_as_smaller_jpegs_and_drawings_stay_png() {
+        let (_dir, mut vault) = temp_vault();
+        let note = vault
+            .create("System Design", "Talk", NoteKind::Video)
+            .unwrap();
+        // A smooth gradient with a little grain, like a video frame.
+        let photo = image::RgbaImage::from_fn(320, 180, |x, y| {
+            let grain = (x * 7 + y * 13) % 5;
+            image::Rgba([(x / 2 + grain) as u8, (y + grain) as u8, 120, 255])
+        });
+        let shot = vault.save_capture(&note.path, &photo, 10.0).unwrap();
+        assert!(shot.path.ends_with("Talk 00-10.jpg"), "{}", shot.path);
+        let bytes = std::fs::read(vault.root().join(&shot.path)).unwrap();
+        assert_eq!(&bytes[..2], [0xFF, 0xD8]);
+        // Flat colour with sharp edges: PNG stores it smaller and cleaner.
+        let drawing = image::RgbaImage::from_fn(320, 180, |x, _| {
+            if x < 160 {
+                image::Rgba([255, 255, 255, 255])
+            } else {
+                image::Rgba([0, 0, 0, 255])
+            }
+        });
+        let flat = vault.save_capture(&note.path, &drawing, 20.0).unwrap();
+        assert!(flat.path.ends_with("Talk 00-20.png"), "{}", flat.path);
     }
 
     #[test]

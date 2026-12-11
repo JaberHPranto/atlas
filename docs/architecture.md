@@ -79,7 +79,7 @@ opens it), with a picture of it beside it, `<name>.excalidraw.svg`, rewritten on
   with the same filter Excalidraw uses, so it matches the board.
 - A video note has its own sketch board, `_attachments/<note name>/Sketch.excalidraw`, made the
   first time the note switches to Board (Alt B). The video stays mounted (hidden) so it keeps
-  playing; "Snapshot into note" saves the board as a PNG capture at the video's current time.
+  playing; "Snapshot into note" saves the board as a capture at the video's current time.
 - Every board's Library panel has the Atlas wireframe shapes (`src/features/board/wireframes.ts`):
   buttons, a text field, checkbox, toggle, avatar, image, card, list, nav bar, tabs, dialog,
   a browser window and a phone. They're built in code, so nothing is saved per board.
@@ -120,7 +120,7 @@ from other origins are ignored.
 Everything a video note adds is plain Markdown:
 
 - a timestamp: `[12:34](https://www.youtube.com/watch?v=ID&t=754s)`
-- a capture: `![12:34](../_attachments/Note/Note 12-34.png)` (path relative to the note)
+- a capture: `![12:34](../_attachments/Note/Note 12-34.jpg)` (`.png` for flat pictures) (path relative to the note)
 - a picture's layout, only when it isn't the default: `![12:34](…png "full width")`.
   Captures default to small (beside the next paragraph when the column has room),
   other pictures to full width.
@@ -130,7 +130,7 @@ index database's `transcripts` table, which index rebuilds leave alone.
 
 The player's pixels belong to another origin, so the page can't read them directly.
 Captures use Chrome's tab capture instead: Chrome asks once to share the tab, the page
-crops the frame to the player and sends it as a PNG, and Rust checks it before saving.
+crops the frame to the player and sends it as a PNG; Rust checks it, then saves a JPEG instead when that is under 70% of the PNG (photographic frames, usually 3-5x smaller; slides and drawings stay PNG).
 The capture stream closes when the study view does.
 
 ## AI
