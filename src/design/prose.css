@@ -127,6 +127,19 @@
   border-radius: 3px;
 }
 
+/* The other highlight colours; `==text=={aqua}` in the file. */
+.atlas-prose mark[data-tone="aqua"] {
+  --marker: var(--marker-aqua);
+}
+
+.atlas-prose mark[data-tone="mint"] {
+  --marker: var(--marker-mint);
+}
+
+.atlas-prose mark[data-tone="coral"] {
+  --marker: var(--marker-coral);
+}
+
 /* The block being dragged or picked from its handle. */
 .atlas-prose .ProseMirror-selectednode {
   outline: 2px solid var(--soft-aqua);

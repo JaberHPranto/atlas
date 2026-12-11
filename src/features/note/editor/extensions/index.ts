@@ -1,5 +1,4 @@
 import type { Extensions } from "@tiptap/core";
-import { Highlight } from "@tiptap/extension-highlight";
 import { TaskItem, TaskList } from "@tiptap/extension-list";
 import { TableKit } from "@tiptap/extension-table";
 import { Placeholder } from "@tiptap/extensions";
@@ -10,6 +9,7 @@ import { AiReview } from "../../ai/review";
 import { BlockShortcuts } from "./block-shortcuts";
 import { CodeBlock } from "./code-block";
 import { EmojiPicker } from "./emoji-picker";
+import { ToneHighlight } from "./highlight";
 import { NoteContext, NoteImage } from "./note-image";
 import { SlashCommand } from "./slash-command";
 import { Timestamp } from "./timestamp";
@@ -40,7 +40,7 @@ export function editorExtensions(): Extensions {
     CodeBlock.configure({ lowlight, defaultLanguage: null }),
     TaskList,
     TaskItem.configure({ nested: true }),
-    Highlight,
+    ToneHighlight,
     TableKit.configure({ table: { resizable: false } }),
     Placeholder.configure({ placeholder, includeChildren: false }),
     Markdown,

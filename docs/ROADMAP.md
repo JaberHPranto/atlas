@@ -53,7 +53,9 @@ and decisions live in the SRS doc; this file tracks build order.
 - [x] Tasks per project: a project is a note in `Projects`, its checkbox lines are the tasks;
       a page per project, an All tasks view grouped by project, `@date` due dates,
       `#tags` and `!high|!medium|!low` priority, a details panel, ordering and a tag filter
-- [ ] Highlights and annotations on your own notes
+- [x] Highlight colours on your own notes: `==text==` or `==text=={aqua|mint|coral}`, picked from the
+      selection toolbar
+- [ ] Annotations on a highlight (a comment stored inline, e.g. `=={note: ...}`)
 - [ ] Local dictation with whisper.cpp
 
 ## M5 · Import, export, backup (R18, R19)

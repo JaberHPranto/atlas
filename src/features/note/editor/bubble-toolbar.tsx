@@ -11,8 +11,9 @@ import type { Editor } from "@tiptap/core";
 import { NodeSelection } from "@tiptap/pm/state";
 import { useEditorState } from "@tiptap/react";
 import { BubbleMenu } from "@tiptap/react/menus";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { cx, Icon } from "@/design";
+import { HIGHLIGHT_TONES } from "./extensions/highlight";
 import { normalizeLink } from "./link";
 
 interface ToolProps {
@@ -54,6 +55,20 @@ const HEADINGS = [
 export function BubbleToolbar({ editor }: { editor: Editor }) {
   const [linkDraft, setLinkDraft] = useState<string | null>(null);
   const [linkError, setLinkError] = useState(false);
+  const [picking, setPicking] = useState(false);
+
+  // Closing the toolbar (an empty selection) also closes the colour row.
+  useEffect(() => {
+    const reset = () => {
+      if (editor.state.selection.empty) {
+        setPicking(false);
+      }
+    };
+    editor.on("selectionUpdate", reset);
+    return () => {
+      editor.off("selectionUpdate", reset);
+    };
+  }, [editor]);
 
   const state = useEditorState({
     editor,
@@ -63,6 +78,7 @@ export function BubbleToolbar({ editor }: { editor: Editor }) {
       strike: e.isActive("strike"),
       code: e.isActive("code"),
       highlight: e.isActive("highlight"),
+      tone: (e.getAttributes("highlight").tone as string | null) ?? "butter",
       link: e.isActive("link"),
       href: (e.getAttributes("link").href as string | undefined) ?? "",
       level:
@@ -104,7 +120,54 @@ export function BubbleToolbar({ editor }: { editor: Editor }) {
       }
     >
       <div className="border-line-strong bg-glass shadow-pop flex items-center gap-0.5 rounded-[14px] border p-1 backdrop-blur-xl">
-        {linkDraft === null ? (
+        {picking ? (
+          <fieldset
+            aria-label="Highlight colour"
+            className="m-0 flex items-center gap-1 border-0 p-0 px-1"
+          >
+            {HIGHLIGHT_TONES.map((tone) => (
+              <button
+                aria-label={`${tone} highlight`}
+                aria-pressed={state.highlight && state.tone === tone}
+                className={cx(
+                  "grid size-8 place-items-center rounded-lg hover:bg-hover",
+                  state.highlight && state.tone === tone && "bg-hover"
+                )}
+                key={tone}
+                onClick={() => {
+                  chain()
+                    .setMark("highlight", {
+                      tone: tone === "butter" ? null : tone,
+                    })
+                    .run();
+                  setPicking(false);
+                }}
+                onMouseDown={(e) => e.preventDefault()}
+                title={tone}
+                type="button"
+              >
+                <span
+                  className="size-4 rounded-full"
+                  style={{ background: `var(--${tone})` }}
+                />
+              </button>
+            ))}
+            {state.highlight ? (
+              <button
+                className="text-muted hover:bg-hover hover:text-text h-8 rounded-lg px-2 text-xs font-medium"
+                onClick={() => {
+                  chain().unsetHighlight().run();
+                  setPicking(false);
+                }}
+                onMouseDown={(e) => e.preventDefault()}
+                type="button"
+              >
+                Remove
+              </button>
+            ) : null}
+          </fieldset>
+        ) : null}
+        {!picking && linkDraft === null ? (
           <>
             {HEADINGS.map(({ label, level }) => (
               <button
@@ -156,7 +219,7 @@ export function BubbleToolbar({ editor }: { editor: Editor }) {
               active={state.highlight}
               icon={HighlighterIcon}
               label="Highlight (Ctrl+Shift+H)"
-              onClick={() => chain().toggleHighlight().run()}
+              onClick={() => setPicking(true)}
             />
             <Tool
               active={state.link}
@@ -168,7 +231,8 @@ export function BubbleToolbar({ editor }: { editor: Editor }) {
               }}
             />
           </>
-        ) : (
+        ) : null}
+        {!picking && linkDraft !== null ? (
           <form
             className="flex items-center gap-1.5 px-1"
             onSubmit={(e) => {
@@ -208,7 +272,7 @@ export function BubbleToolbar({ editor }: { editor: Editor }) {
               Apply
             </button>
           </form>
-        )}
+        ) : null}
       </div>
     </BubbleMenu>
   );

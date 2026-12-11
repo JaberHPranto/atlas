@@ -42,6 +42,9 @@
   --highlight: inset 0 1px 0 rgb(255 255 255 / 0.04);
   --rule: rgb(255 255 255 / 0.028);
   --marker: rgb(248 225 146 / 0.28);
+  --marker-aqua: rgb(168 218 220 / 0.28);
+  --marker-mint: rgb(136 204 166 / 0.28);
+  --marker-coral: rgb(242 139 130 / 0.3);
   --clip: #c9ced8;
   --soft-aqua: rgb(168 218 220 / 0.13);
   --soft-mint: rgb(136 204 166 / 0.13);
@@ -69,6 +72,9 @@
   --highlight: none;
   --rule: rgb(84 140 196 / 0.12);
   --marker: rgb(248 225 146 / 0.9);
+  --marker-aqua: rgb(168 218 220 / 0.85);
+  --marker-mint: rgb(136 204 166 / 0.7);
+  --marker-coral: rgb(242 139 130 / 0.55);
   --clip: #8a8f9a;
   --soft-aqua: rgb(168 218 220 / 0.45);
   --soft-mint: rgb(136 204 166 / 0.38);

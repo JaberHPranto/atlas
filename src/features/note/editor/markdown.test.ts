@@ -47,6 +47,13 @@ describe("note Markdown round-trip", () => {
     expect(roundTrip(out)).toBe(out);
   });
 
+  it("keeps highlight colours, and plain ones stay plain", () => {
+    const md = "==plain== and ==cool=={aqua} and ==warm=={coral}";
+    const out = roundTrip(md);
+    expect(out).toBe(md);
+    expect(roundTrip("==a=={butter}")).toBe("==a=={butter}");
+  });
+
   it("keeps highlights, to-dos and code", () => {
     const md =
       "==remember this==\n\n- [x] done\n- [ ] todo\n\n```ts\nconst a = 1;\n```";
