@@ -74,6 +74,20 @@ pub enum TreeNode {
     },
 }
 
+/// Deletes the index an older version kept inside the vault (it is rebuilt
+/// from the notes), unless that is the one in use.
+fn remove_old_index(root: &Path, in_use: &Path) {
+    let old = root.join(".atlas").join("index.db");
+    if old == in_use {
+        return;
+    }
+    for suffix in ["", "-wal", "-shm"] {
+        let mut name = old.clone().into_os_string();
+        name.push(suffix);
+        let _ = fs::remove_file(name);
+    }
+}
+
 pub struct Vault {
     root: PathBuf,
     index: Index,
@@ -85,12 +99,26 @@ pub struct Vault {
 impl Vault {
     /// Opens a vault, creating the folder (with a welcome note) if it's new,
     /// and rebuilds the index from the files on disk.
+    #[cfg(test)]
     pub fn open(root: impl Into<PathBuf>) -> Result<Self> {
+        let root = root.into();
+        let db = root.join(".atlas").join("index.db");
+        Self::open_with_index(root, &db)
+    }
+
+    /// Like [`Vault::open`], with the index database at `db_path`. The app keeps
+    /// it outside the vault, so a vault in a synced folder (Drive, OneDrive,
+    /// Syncthing) never syncs a database that each machine rebuilds anyway.
+    pub fn open_with_index(root: impl Into<PathBuf>, db_path: &Path) -> Result<Self> {
         let root = root.into();
         let is_new = !root.exists();
         fs::create_dir_all(root.join(".atlas"))?;
         fs::create_dir_all(root.join("_attachments"))?;
-        let index = Index::open(&root.join(".atlas").join("index.db"))?;
+        if let Some(dir) = db_path.parent() {
+            fs::create_dir_all(dir)?;
+        }
+        remove_old_index(&root, db_path);
+        let index = Index::open(db_path)?;
         let mut vault = Self {
             root,
             index,

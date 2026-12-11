@@ -1,4 +1,4 @@
-import type { AppError, VaultChanged } from "./bindings";
+import type { AppError, ImportReport, VaultChanged } from "./bindings";
 import { VaultError } from "./errors";
 import type { VaultApi } from "./types";
 
@@ -27,8 +27,13 @@ async function call<T>(
       { cause }
     );
   }
+  return (await readAnswer(response)) as T;
+}
+
+/** The JSON of a good answer; anything else is thrown as a `VaultError`. */
+async function readAnswer(response: Response): Promise<unknown> {
   if (response.ok) {
-    return (await response.json()) as T;
+    return await response.json();
   }
   if (response.status === 401) {
     throw new VaultError({
@@ -44,6 +49,29 @@ async function call<T>(
 }
 
 export const httpVault: VaultApi = {
+  exportUrl: (folder) => `/api/export?folder=${encodeURIComponent(folder)}`,
+  importZip: async (file, folder) => {
+    let response: Response;
+    try {
+      response = await fetch(
+        `/api/import?folder=${encodeURIComponent(folder)}`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/zip" },
+          body: file,
+        }
+      );
+    } catch (cause) {
+      throw new VaultError(
+        {
+          kind: "io",
+          message: "Atlas isn't running. Open it again from the launcher.",
+        },
+        { cause }
+      );
+    }
+    return (await readAnswer(response)) as ImportReport;
+  },
   addTask: (path, text) => call("task_add", { path, text }),
   createProject: (name) => call("project_create", { name }),
   editTask: (path, task, text) =>

@@ -45,6 +45,8 @@ const COOKIE: &str = "atlas_session";
 const IDLE_EXIT: Duration = Duration::from_secs(60);
 /// Big enough for a full-HD frame sent as base64 PNG.
 const MAX_BODY: usize = 48 * 1024 * 1024;
+/// A zip to import may be larger than an ordinary request.
+const IMPORT_BODY: usize = 512 * 1024 * 1024;
 
 /// Vault files are data, never pages: an SVG opened on its own must not run
 /// scripts with Atlas's origin.
@@ -129,6 +131,11 @@ pub fn router(server: Arc<Server>) -> Router {
     let api = Router::new()
         .route("/events", get(events))
         .route("/files", get(file))
+        .route("/export", get(export))
+        .route(
+            "/import",
+            post(import).layer(DefaultBodyLimit::max(IMPORT_BODY)),
+        )
         .route("/{command}", post(call))
         .route_layer(middleware::from_fn_with_state(
             server.clone(),
@@ -584,6 +591,66 @@ async fn file(State(server): State<Arc<Server>>, Query(query): Query<FileQuery>)
     }
 }
 
+#[derive(Deserialize)]
+struct FolderQuery {
+    #[serde(default)]
+    folder: String,
+}
+
+/// `GET /api/export?folder=` sends the vault (or one folder) as a zip download.
+async fn export(State(server): State<Arc<Server>>, Query(query): Query<FolderQuery>) -> Response {
+    let core = server.core.clone();
+    let folder = query.folder.clone();
+    let zipped = tokio::task::spawn_blocking(move || core.vault_export(&folder)).await;
+    match zipped {
+        Ok(Ok(bytes)) => {
+            let name = query
+                .folder
+                .rsplit('/')
+                .next()
+                .filter(|n| !n.is_empty())
+                .unwrap_or("Atlas");
+            let safe: String = name
+                .chars()
+                .filter(|c| c.is_alphanumeric() || matches!(c, ' ' | '-' | '_'))
+                .collect();
+            (
+                [
+                    (header::CONTENT_TYPE, "application/zip".to_owned()),
+                    (
+                        header::CONTENT_DISPOSITION,
+                        format!("attachment; filename=\"{safe}.zip\""),
+                    ),
+                    (header::X_CONTENT_TYPE_OPTIONS, "nosniff".to_owned()),
+                ],
+                bytes,
+            )
+                .into_response()
+        }
+        Ok(Err(err)) => error_response(err),
+        Err(_) => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
+    }
+}
+
+/// `POST /api/import?folder=` takes a zip as the request body and unpacks it.
+async fn import(
+    State(server): State<Arc<Server>>,
+    Query(query): Query<FolderQuery>,
+    body: axum::body::Bytes,
+) -> Response {
+    let core = server.core.clone();
+    let done =
+        tokio::task::spawn_blocking(move || core.vault_import(&query.folder, body.to_vec())).await;
+    match done {
+        Ok(Ok(report)) => match to_json(report) {
+            Ok(value) => Json(value).into_response(),
+            Err(err) => error_response(err),
+        },
+        Ok(Err(err)) => error_response(err),
+        Err(_) => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
+    }
+}
+
 /// The real path of `path` if it is a file inside the open vault.
 fn inside_vault(core: &Core, path: &str) -> Option<PathBuf> {
     let root = core.vault_root()?.canonicalize().ok()?;
@@ -938,6 +1005,55 @@ mod tests {
             .await
             .unwrap();
         assert!(body(cleared).await.contains(r#""openrouterKey":null"#));
+    }
+
+    #[tokio::test]
+    async fn the_vault_exports_as_a_zip_and_imports_one_back() {
+        let tmp = tempfile::tempdir().unwrap();
+        let (app, core) = app(tmp.path());
+        std::fs::write(core.vault_root().unwrap().join("Extra.md"), "extra").unwrap();
+        let get = request("GET", "/api/export")
+            .header(header::COOKIE, "atlas_session=secret")
+            .body(Body::empty())
+            .unwrap();
+        let res = app.clone().oneshot(get).await.unwrap();
+        assert_eq!(res.status(), StatusCode::OK);
+        assert_eq!(res.headers()[header::CONTENT_TYPE], "application/zip");
+        let zip = http_body_util::BodyExt::collect(res.into_body())
+            .await
+            .unwrap()
+            .to_bytes();
+        assert_eq!(&zip[..2], b"PK");
+
+        // Without the cookie there is no export and no import.
+        let denied = request("POST", "/api/import")
+            .body(Body::from(zip.clone()))
+            .unwrap();
+        assert_eq!(
+            app.clone().oneshot(denied).await.unwrap().status(),
+            StatusCode::UNAUTHORIZED
+        );
+        let post = request("POST", "/api/import?folder=Imported")
+            .header(header::COOKIE, "atlas_session=secret")
+            .body(Body::from(zip))
+            .unwrap();
+        let res = app.clone().oneshot(post).await.unwrap();
+        assert_eq!(res.status(), StatusCode::OK);
+        assert!(body(res).await.contains(r#""added":"#));
+        assert!(core
+            .vault_root()
+            .unwrap()
+            .join("Imported/Extra.md")
+            .is_file());
+
+        let junk = request("POST", "/api/import")
+            .header(header::COOKIE, "atlas_session=secret")
+            .body(Body::from("not a zip"))
+            .unwrap();
+        assert_eq!(
+            app.clone().oneshot(junk).await.unwrap().status(),
+            StatusCode::BAD_REQUEST
+        );
     }
 
     #[tokio::test]

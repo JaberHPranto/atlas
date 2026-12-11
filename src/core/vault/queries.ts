@@ -118,6 +118,12 @@ function useVaultMutation<A, R>(fn: (args: A) => Promise<R>) {
   });
 }
 
+/** Unpacks a zip into a folder of the vault; the whole library is then re-read. */
+export const useImportZip = () =>
+  useVaultMutation((input: { file: File; folder: string }) =>
+    vault.importZip(input.file, input.folder)
+  );
+
 export const useCreateFolder = () =>
   useVaultMutation((input: { parent: string; name: string }) =>
     vault.createFolder(input.parent, input.name)

@@ -3,6 +3,7 @@
 //! local server (`server`), which hands every request to `core::Core`.
 
 mod ai;
+mod archive;
 mod capture;
 mod core;
 mod error;
@@ -20,7 +21,7 @@ pub use launch::{launch, serve_in_foreground};
 
 #[cfg(test)]
 mod bindings {
-    use crate::{ai, secrets, settings, tasks, transcript, vault, watcher, youtube};
+    use crate::{ai, archive, secrets, settings, tasks, transcript, vault, watcher, youtube};
 
     /// Regenerates `src/core/platform/bindings.ts`, the types the UI shares
     /// with Rust. Run with `pnpm bindings`.
@@ -42,6 +43,7 @@ mod bindings {
             .register::<ai::AiModel>()
             .register::<ai::NoteAction>()
             .register::<secrets::SecretPlace>()
+            .register::<archive::ImportReport>()
             .register::<tasks::Task>()
             .register::<tasks::Project>()
             .register::<transcript::Transcript>()

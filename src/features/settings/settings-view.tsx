@@ -13,6 +13,7 @@ import { setTheme, useUiPref } from "@/core/ui/prefs";
 import { useOpenVault, useSettings, useVaultInfo } from "@/core/vault/queries";
 import { Button, cx, Icon, Kbd, PencilLine } from "@/design";
 import { AiSection } from "./ai-section";
+import { BackupSection } from "./backup-section";
 
 const THEMES: {
   id: ThemeChoice;
@@ -166,8 +167,8 @@ export function SettingsView() {
             </div>
             <p className="text-muted mt-3 text-[13px] leading-relaxed">
               Notes are plain Markdown files in this folder. Pick an existing
-              folder (an Obsidian vault works) or an empty one; Atlas keeps its
-              index in a hidden <span className="font-mono">.atlas</span> folder
+              folder (an Obsidian vault works) or an empty one. The trash is
+              kept in a hidden <span className="font-mono">.atlas</span> folder
               inside.
             </p>
             <div className="mt-4 flex gap-2.5">
@@ -193,6 +194,10 @@ export function SettingsView() {
               <p className="text-faint mt-3 text-xs">{notice}</p>
             ) : null}
           </div>
+        </Section>
+
+        <Section title="Sync and backup">
+          <BackupSection />
         </Section>
 
         <Section title="AI">

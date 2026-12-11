@@ -687,6 +687,8 @@ export function createMockVault(): VaultApi {
     onChange: () => () => undefined,
     open: () => later(() => ({ root: MOCK_ROOT, noteCount: notes.size })),
     pickFolder: () => later(() => null),
+    exportUrl: () => "#",
+    importZip: () => later(() => ({ added: 0, renamed: 0, skipped: 0 })),
     settings: () => later(() => ({ vaultPath: null, ai: ai.settings })),
     aiStatus: () => later(aiStatus),
     aiConfigure: (settings) =>

@@ -5,6 +5,7 @@ import type {
   AiStatus,
   Backlink,
   Capture,
+  ImportReport,
   Note,
   NoteAction,
   NoteKind,
@@ -29,6 +30,7 @@ export type {
   Backlink,
   Capture,
   Frontmatter,
+  ImportReport,
   Note,
   NoteAction,
   NoteKind,
@@ -92,8 +94,12 @@ export interface VaultApi {
   ) => Promise<NoteSummary>;
   /** Changes a task's text (and due date). `task` is the task as the UI last saw it. */
   editTask: (path: string, task: Task, text: string) => Promise<Project>;
+  /** The address that downloads the vault, or one folder of it ("" for all), as a zip. */
+  exportUrl: (folder: string) => string;
   /** A URL the webview can load for a file inside the vault (an image). */
   fileUrl: (absolutePath: string) => string;
+  /** Unpacks a zip into `folder` ("" for the top). Never overwrites; clashes keep both. */
+  importZip: (file: File, folder: string) => Promise<ImportReport>;
   info: () => Promise<VaultInfo>;
   /** Downloads the official yt-dlp release for Atlas to use. */
   installYtDlp: () => Promise<YtDlpStatus>;

@@ -47,14 +47,17 @@ features/*  ──▶ core/vault (Query) ──▶   core/platform/http.ts ─�
 ~/Documents/Atlas/
   System Design/URL shortener.md    # frontmatter + Markdown
   _attachments/                      # screenshots, exported boards (M2+)
-  .atlas/index.db                    # SQLite index, rebuildable at any time
+  .atlas/trash/                      # deleted notes (nothing is erased)
 ```
 
 Notes are YAML frontmatter (`id`, `title`, `kind`, `source`, `tags`, `created`) plus a
 Markdown body. Files without frontmatter (imports, hand-written files) still open; they get
 an id on first save. Saves are atomic (write to a temp file, then rename).
 
-The index is rebuilt from disk on startup. It holds one row per note plus an FTS5 table over
+The index is rebuilt from disk on startup. It lives outside the vault, in
+`<data dir>/index/<hash of the vault path>.db`, so a vault in a synced folder (OneDrive, Dropbox,
+Drive, Syncthing) syncs only notes, boards and pictures, never a database each machine rebuilds.
+An index an older version left in `.atlas/` is deleted on open. It holds one row per note plus an FTS5 table over
 title and body; search turns each typed word into a quoted prefix term, so user input can
 never be parsed as FTS syntax.
 
@@ -174,6 +177,16 @@ gets an error and reloads instead of changing the wrong line. Only notes directl
 `Projects` take task edits. The UI has a page per project (`/project/Projects/<name>.md`) and
 an All tasks view (`/tasks`) grouped by project; the browser mock keeps a TypeScript copy of
 the line rules in `src/core/tasks/markdown.ts`.
+
+## Export and import
+
+`native/src/archive.rs` zips the vault, or one folder, for `GET /api/export?folder=`, and unpacks
+a zip for `POST /api/import?folder=` (the body is the zip). Both sit behind the usual host,
+origin and cookie checks. Every entry name is checked a part at a time (no `..`, absolute paths,
+hidden files, `__MACOSX` or Windows-unsafe characters), sizes and entry counts are capped, and an
+import never overwrites: an identical file is skipped and a different one is kept as
+`Name (imported).md`. Notion's trailing ids are dropped from names, so Markdown folders, Obsidian
+vaults and Notion exports all import the same way. After an import the vault is re-read.
 
 ## Errors
 

@@ -77,6 +77,23 @@ source?: string | null; tags: string[];
 created: string }
 
 /**
+ * What an import did.
+ */
+export type ImportReport = { 
+/**
+ * New files written.
+ */
+added: number; 
+/**
+ * Files that clashed with a different file and were kept under a new name.
+ */
+renamed: number; 
+/**
+ * Identical files already there, and entries that can't be used.
+ */
+skipped: number }
+
+/**
  * A whole note, as the editor needs it.
  */
 export type Note = { summary: NoteSummary; front: Frontmatter; 

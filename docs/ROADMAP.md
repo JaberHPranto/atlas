@@ -62,7 +62,8 @@ and decisions live in the SRS doc; this file tracks build order.
 
 ## M5 · Import, export, backup (R18, R19)
 
-- [ ] Export the vault or a folder as .zip; import Markdown / Obsidian / Notion exports
+- [x] Export the vault or a folder as .zip; import Markdown / Obsidian / Notion exports (Settings → Sync and
+      backup); the search index lives outside the vault so it can sit in a synced folder
 - [ ] Google Drive backup (drive.file scope, snapshots, restore)
 
 ## M6 · Ask Atlas and the web clipper (R14, R15)

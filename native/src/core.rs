@@ -3,7 +3,7 @@
 //! connected (the local server in `server.rs`), so the transport stays a
 //! thin layer that calls these methods. Every method validates its own input.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, Weak};
 
 use tokio::sync::broadcast;
@@ -66,6 +66,19 @@ impl Dirs {
         }
     }
 
+    /// Where the search index of the vault at `root` lives: next to the app's
+    /// other data, one file per vault folder, never inside the vault itself.
+    pub fn index_path(&self, root: &Path) -> PathBuf {
+        // FNV-1a over the folder's path: stable across runs, no extra crate.
+        let hash = root
+            .to_string_lossy()
+            .bytes()
+            .fold(0xcbf2_9ce4_8422_2325_u64, |h, b| {
+                (h ^ u64::from(b)).wrapping_mul(0x0100_0000_01b3)
+            });
+        self.data.join("index").join(format!("{hash:016x}.db"))
+    }
+
     fn bin(&self) -> PathBuf {
         self.data.join("bin")
     }
@@ -98,7 +111,7 @@ impl Core {
                     .map(PathBuf::from)
             })
             .unwrap_or_else(|| dirs.default_vault.clone());
-        let vault = Vault::open(&root)
+        let vault = Vault::open_with_index(&root, &dirs.index_path(&root))
             .map_err(|err| eprintln!("atlas: could not open vault at {}: {err}", root.display()))
             .ok();
         let opened = vault.is_some();
@@ -266,6 +279,20 @@ impl Core {
         })
     }
 
+    /// The vault, or one folder of it, as a zip.
+    pub fn vault_export(&self, folder: &str) -> Result<Vec<u8>> {
+        self.with_vault(|v| crate::archive::export(v.root(), folder))
+    }
+
+    /// Unpacks a zip into `folder` of the vault, then re-reads the vault.
+    pub fn vault_import(&self, folder: &str, zip: Vec<u8>) -> Result<crate::archive::ImportReport> {
+        self.with_vault(|v| {
+            let report = crate::archive::import(v.root(), folder, zip)?;
+            v.reindex()?;
+            Ok(report)
+        })
+    }
+
     /// Makes a new project note called `name`, creating the folder if needed.
     pub fn project_create(&self, name: &str) -> Result<Project> {
         let name = name.trim();
@@ -331,7 +358,7 @@ impl Core {
             None => self.dirs.default_vault.clone(),
         };
         // Open first, so a bad folder leaves the current vault untouched.
-        let opened = Vault::open(&root)?;
+        let opened = Vault::open_with_index(&root, &self.dirs.index_path(&root))?;
         let info = opened.info()?;
         *self
             .vault
@@ -580,6 +607,23 @@ mod tests {
             Err(AppError::InvalidNote(_))
         ));
         assert!(core.video_note_create("", "not a link", "").is_err());
+    }
+
+    #[test]
+    fn the_index_lives_outside_the_vault_so_a_synced_vault_has_no_database() {
+        let tmp = tempfile::tempdir().unwrap();
+        let core = core_in(tmp.path());
+        let root = core.vault_root().unwrap();
+        // An index an older version left in the vault is removed on open.
+        let old = root.join(".atlas").join("index.db");
+        std::fs::write(&old, "old").unwrap();
+        core.vault_open(Some(&root.to_string_lossy())).unwrap();
+        assert!(!old.exists());
+        assert!(core.dirs.index_path(&root).is_file());
+        assert_ne!(
+            core.dirs.index_path(&root),
+            core.dirs.index_path(&tmp.path().join("other"))
+        );
     }
 
     #[test]
