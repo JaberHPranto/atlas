@@ -14,13 +14,14 @@ import { Backlinks } from "./backlinks";
 import { Editor } from "./editor/editor";
 import { NoteMeta } from "./note-meta";
 import { NoteTitle } from "./note-title";
+import { activePlayer } from "./video/player";
 import type { RenderBoard } from "./video/sketch-panel";
 import { SketchPanel } from "./video/sketch-panel";
 import { VideoPane } from "./video/video-pane";
 
-type Side = "video" | "board";
+type Side = "video" | "board" | "note";
 
-/** Video / Board: what the side of a video note shows. */
+/** Video / Board / Note: what the side of a video note shows; Note hides it, to read. */
 function SideSwitch({
   side,
   onSide,
@@ -31,6 +32,7 @@ function SideSwitch({
   const options: { id: Side; label: string }[] = [
     { id: "video", label: "Video" },
     { id: "board", label: "Board" },
+    { id: "note", label: "Note" },
   ];
   return (
     <fieldset
@@ -54,10 +56,86 @@ function SideSwitch({
         </button>
       ))}
       <span className="px-1.5">
-        <Kbd>Alt B</Kbd>
+        <Kbd>Alt B</Kbd> <Kbd>Alt R</Kbd>
       </span>
     </fieldset>
   );
+}
+
+/** The video and its sketch board beside a video note; hidden, not unmounted, while reading. */
+function StudySide({
+  editor,
+  notePath,
+  reading,
+  renderBoard,
+  side,
+  sketched,
+  videoId: id,
+}: {
+  editor: TiptapEditor | null;
+  notePath: string;
+  reading: boolean;
+  renderBoard?: RenderBoard;
+  side: Side;
+  sketched: boolean;
+  videoId: string;
+}) {
+  return (
+    <div
+      className={cx(
+        "grid min-h-0 grid-rows-[minmax(0,1fr)]",
+        reading && "hidden"
+      )}
+    >
+      <div className={cx("grid min-h-0", side !== "video" && "hidden")}>
+        <VideoPane editor={editor} notePath={notePath} videoId={id} />
+      </div>
+      {sketched && renderBoard ? (
+        <div
+          className={cx(
+            "border-line flex min-h-0 flex-col border-r",
+            side !== "board" && "hidden"
+          )}
+        >
+          <SketchPanel
+            editor={editor}
+            notePath={notePath}
+            renderBoard={renderBoard}
+            visible={side === "board"}
+          />
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+/** Alt+B switches a video note between video and board, Alt+R to and from reading. */
+function useSideKeys(
+  active: boolean,
+  setSide: (change: (current: Side) => Side) => void,
+  setSketched: (value: boolean) => void
+) {
+  useEffect(() => {
+    if (!active) {
+      return;
+    }
+    const onKey = (event: KeyboardEvent) => {
+      if (!event.altKey || event.ctrlKey) {
+        return;
+      }
+      if (event.code === "KeyB") {
+        event.preventDefault();
+        setSketched(true);
+        setSide((current) => (current === "board" ? "video" : "board"));
+      }
+      if (event.code === "KeyR") {
+        event.preventDefault();
+        setSide((current) => (current === "note" ? "video" : "note"));
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [active, setSide, setSketched]);
 }
 
 export function NoteView({
@@ -74,28 +152,21 @@ export function NoteView({
   // switching back is instant and nothing drawn is reloaded.
   const [sketched, setSketched] = useState(false);
   const isVideo = Boolean(note.data?.summary.source);
+  const video = note.data?.summary.source
+    ? videoId(note.data.summary.source)
+    : null;
   const showSide = (next: Side) => {
     if (next === "board") {
       setSketched(true);
     }
+    if (next === "note" && video) {
+      // Reading, not watching: the video stops instead of playing unseen.
+      activePlayer(video)?.pause();
+    }
     setSide(next);
   };
 
-  // Alt+B switches a video note between its video and its sketch board.
-  useEffect(() => {
-    if (!(isVideo && renderBoard)) {
-      return;
-    }
-    const onKey = (event: KeyboardEvent) => {
-      if (event.altKey && !event.ctrlKey && event.code === "KeyB") {
-        event.preventDefault();
-        setSketched(true);
-        setSide((current) => (current === "video" ? "board" : "video"));
-      }
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [isVideo, renderBoard]);
+  useSideKeys(isVideo && Boolean(renderBoard), setSide, setSketched);
   const save = useSaveNote(path);
   const zen = useUiPref("zen");
   const [editor, setEditor] = useState<TiptapEditor | null>(null);
@@ -128,7 +199,7 @@ export function NoteView({
   }
 
   const { summary, body } = note.data;
-  const video = summary.source ? videoId(summary.source) : null;
+  const reading = video !== null && side === "note";
   const folderParts = summary.folder ? summary.folder.split("/") : [];
 
   return (
@@ -152,41 +223,26 @@ export function NoteView({
 
       <div
         className={
-          video
+          video && !reading
             ? "grid min-h-0 flex-1 grid-cols-[minmax(0,3fr)_minmax(360px,2fr)]"
             : "flex min-h-0 flex-1"
         }
       >
         {video ? (
-          <div className="grid min-h-0 grid-rows-[minmax(0,1fr)]">
-            <div className={cx("grid min-h-0", side === "board" && "hidden")}>
-              <VideoPane
-                editor={editor}
-                notePath={summary.path}
-                videoId={video}
-              />
-            </div>
-            {sketched && renderBoard ? (
-              <div
-                className={cx(
-                  "border-line flex min-h-0 flex-col border-r",
-                  side === "video" && "hidden"
-                )}
-              >
-                <SketchPanel
-                  editor={editor}
-                  notePath={summary.path}
-                  renderBoard={renderBoard}
-                  visible={side === "board"}
-                />
-              </div>
-            ) : null}
-          </div>
+          <StudySide
+            editor={editor}
+            notePath={summary.path}
+            reading={reading}
+            renderBoard={renderBoard}
+            side={side}
+            sketched={sketched}
+            videoId={video}
+          />
         ) : null}
         <div className="min-h-0 flex-1 overflow-y-auto">
           <article
             className={
-              video
+              video && !reading
                 ? "mx-auto min-h-full max-w-[680px] py-7 pr-8 pl-16"
                 : "mx-auto min-h-full max-w-[800px] py-9 pr-12 pl-24"
             }
@@ -194,7 +250,7 @@ export function NoteView({
             <NoteMeta summary={summary} />
             <div className="mt-3.5">
               <NoteTitle
-                compact={video !== null}
+                compact={video !== null && !reading}
                 path={summary.path}
                 title={summary.title}
               />

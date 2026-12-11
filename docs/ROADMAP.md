@@ -57,6 +57,7 @@ and decisions live in the SRS doc; this file tracks build order.
       selection toolbar
 - [ ] Annotations on a highlight (a comment stored inline, e.g. `=={note: ...}`)
 - [ ] Local dictation with whisper.cpp
+- [x] Reading mode on video notes: Video / Board / Note switch (Alt+R), Note hides the study side
 - [x] Scratchpad: Ctrl+; opens a small floating pad; each line is a checkbox in `Projects/Scratchpad.md`
 
 ## M5 · Import, export, backup (R18, R19)
