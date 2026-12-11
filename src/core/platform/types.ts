@@ -13,6 +13,8 @@ import type {
   Project,
   SearchHit,
   Settings,
+  SyncReport,
+  SyncStatus,
   Task,
   Transcript,
   TreeNode,
@@ -41,6 +43,8 @@ export type {
   SecretPlace,
   Segment,
   Settings,
+  SyncReport,
+  SyncStatus,
   Task,
   Transcript,
   TreeNode,
@@ -155,6 +159,14 @@ export interface VaultApi {
     tags: string[]
   ) => Promise<NoteSummary>;
   settings: () => Promise<Settings>;
+  /** Chooses the GitHub repository (`owner/name`) the vault syncs with; null stops syncing. */
+  syncConfigure: (repo: string | null) => Promise<SyncStatus>;
+  /** Commits this machine's changes, merges the other machine's, pushes, and re-reads the vault. */
+  syncNow: () => Promise<SyncReport>;
+  /** Stores the GitHub token (null removes it). It never comes back to the UI. */
+  syncSetToken: (token: string | null) => Promise<SyncStatus>;
+  /** The sync repository, where the token is kept, and whether Git and everything needed is there. */
+  syncStatus: () => Promise<SyncStatus>;
   /** Ticks or unticks a task. */
   toggleTask: (path: string, task: Task) => Promise<Project>;
   /**

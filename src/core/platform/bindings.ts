@@ -177,7 +177,58 @@ vaultPath: string | null;
 /**
  * Which AI provider and model answer AI requests.
  */
-ai: AiSettings }
+ai: AiSettings; 
+/**
+ * The GitHub repository the vault syncs with.
+ */
+sync: SyncSettings }
+
+/**
+ * What a sync did, in files.
+ */
+export type SyncReport = { 
+/**
+ * Files this machine sent.
+ */
+uploaded: number; 
+/**
+ * Files that came from the other machine.
+ */
+downloaded: number; 
+/**
+ * Files edited in the same place on both machines; the other copy sits beside them.
+ */
+conflicts: number }
+
+/**
+ * Which repository the vault syncs with. The token is a secret, kept apart.
+ */
+export type SyncSettings = { 
+/**
+ * `owner/name` on GitHub.
+ */
+repo: string | null; 
+/**
+ * When the last successful sync finished, as `YYYY-MM-DD HH:MM` (UTC).
+ */
+lastSynced: string | null }
+
+/**
+ * What the sync settings screen shows: never the token itself.
+ */
+export type SyncStatus = { repo: string | null; 
+/**
+ * Where the token is kept, if one is set.
+ */
+token: SecretPlace | null; 
+/**
+ * The `git` version found, or `None` if Git isn't installed.
+ */
+git: string | null; lastSynced: string | null; 
+/**
+ * A repository, a token and Git: a sync can run.
+ */
+ready: boolean }
 
 /**
  * One checkbox line of a project note.

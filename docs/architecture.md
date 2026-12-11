@@ -188,6 +188,16 @@ import never overwrites: an identical file is skipped and a different one is kep
 `Name (imported).md`. Notion's trailing ids are dropped from names, so Markdown folders, Obsidian
 vaults and Notion exports all import the same way. After an import the vault is re-read.
 
+## GitHub sync
+
+`native/src/sync.rs` runs the system `git` on demand (Settings → Sync with GitHub). The
+repository's data lives outside the vault (`<data>/sync/<hash>.git`, vault as work tree, hidden
+files excluded), so the vault gains no `.git`. A sync commits this machine's changes, fetches the
+remote, merges, and pushes. Different lines of one note merge cleanly; the same lines on both sides
+keep this machine's version and write the other as `Name (conflict).md`. The token is a secret
+like the OpenRouter key and goes to git only through an environment variable. Git settings that
+could change bytes (line endings, signing) are overridden per command.
+
 ## Errors
 
 Every command returns `Result<T, AppError>`. `AppError` serialises as `{ kind, message }`;

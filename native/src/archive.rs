@@ -103,19 +103,19 @@ fn entry_parts(name: &str) -> Option<Vec<String>> {
     (!parts.is_empty()).then_some(parts)
 }
 
-/// `Note.md` → `Note (imported).md`, then `Note (imported 2).md`, …
-fn free_name(dir: &Path, file: &str) -> std::path::PathBuf {
+/// `Note.md` → `Note (imported).md`, then `Note (imported 2).md`, … for `tag` "imported".
+pub(crate) fn free_name(dir: &Path, file: &str, tag: &str) -> std::path::PathBuf {
     let (stem, ext) = match file.rsplit_once('.') {
         Some((s, e)) if !s.is_empty() => (s, format!(".{e}")),
         _ => (file, String::new()),
     };
     for n in 1.. {
-        let tag = if n == 1 {
-            "imported".to_owned()
+        let label = if n == 1 {
+            tag.to_owned()
         } else {
-            format!("imported {n}")
+            format!("{tag} {n}")
         };
-        let candidate = dir.join(format!("{stem} ({tag}){ext}"));
+        let candidate = dir.join(format!("{stem} ({label}){ext}"));
         if !candidate.exists() {
             return candidate;
         }
@@ -174,7 +174,7 @@ pub fn import(root: &Path, folder: &str, zip: Vec<u8>) -> Result<ImportReport> {
                 report.skipped += 1;
                 continue;
             }
-            fs::write(free_name(&dest, &file), &bytes)?;
+            fs::write(free_name(&dest, &file, "imported"), &bytes)?;
             report.renamed += 1;
         } else {
             fs::write(&path, &bytes)?;

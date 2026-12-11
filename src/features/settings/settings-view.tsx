@@ -14,6 +14,7 @@ import { useOpenVault, useSettings, useVaultInfo } from "@/core/vault/queries";
 import { Button, cx, Icon, Kbd, PencilLine } from "@/design";
 import { AiSection } from "./ai-section";
 import { BackupSection } from "./backup-section";
+import { GithubSyncSection } from "./github-sync-section";
 
 const THEMES: {
   id: ThemeChoice;
@@ -196,7 +197,11 @@ export function SettingsView() {
           </div>
         </Section>
 
-        <Section title="Sync and backup">
+        <Section title="Sync with GitHub">
+          <GithubSyncSection />
+        </Section>
+
+        <Section title="Folder sync and zip">
           <BackupSection />
         </Section>
 

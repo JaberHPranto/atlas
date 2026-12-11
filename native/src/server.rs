@@ -419,6 +419,28 @@ async fn dispatch(core: &Core, command: &str, args: Value) -> Result<Value> {
             }
             to_json(core.ai_set_key(parse::<Key>(args)?.key.as_deref()).await?)
         }
+        "sync_status" => to_json(core.sync_status().await?),
+        "sync_configure" => {
+            #[derive(Deserialize)]
+            struct Repo {
+                repo: Option<String>,
+            }
+            to_json(
+                core.sync_configure(parse::<Repo>(args)?.repo.as_deref())
+                    .await?,
+            )
+        }
+        "sync_set_token" => {
+            #[derive(Deserialize)]
+            struct Token {
+                token: Option<String>,
+            }
+            to_json(
+                core.sync_set_token(parse::<Token>(args)?.token.as_deref())
+                    .await?,
+            )
+        }
+        "sync_now" => to_json(core.sync_now().await?),
         "projects_list" => to_json(core.projects_list()?),
         "project_create" => {
             #[derive(Deserialize)]
@@ -1005,6 +1027,61 @@ mod tests {
             .await
             .unwrap();
         assert!(body(cleared).await.contains(r#""openrouterKey":null"#));
+    }
+
+    #[tokio::test]
+    async fn github_sync_is_configured_through_the_api_and_the_token_never_comes_back() {
+        let tmp = tempfile::tempdir().unwrap();
+        let (app, _core) = app(tmp.path());
+        let send = |path: &str, json: &str| {
+            request("POST", path)
+                .header(header::COOKIE, "atlas_session=secret")
+                .header(header::CONTENT_TYPE, "application/json")
+                .body(Body::from(json.to_owned()))
+                .unwrap()
+        };
+        // Nothing is set up yet, so a sync is refused with a clear message.
+        let early = app
+            .clone()
+            .oneshot(send("/api/sync_now", "{}"))
+            .await
+            .unwrap();
+        assert_eq!(early.status(), StatusCode::BAD_REQUEST);
+        let bad = app
+            .clone()
+            .oneshot(send("/api/sync_configure", r#"{"repo":"not a repo"}"#))
+            .await
+            .unwrap();
+        assert_eq!(bad.status(), StatusCode::BAD_REQUEST);
+        let set = app
+            .clone()
+            .oneshot(send(
+                "/api/sync_configure",
+                r#"{"repo":"https://github.com/me/notes.git"}"#,
+            ))
+            .await
+            .unwrap();
+        assert!(body(set).await.contains(r#""repo":"me/notes""#));
+        let token = app
+            .clone()
+            .oneshot(send(
+                "/api/sync_set_token",
+                r#"{"token":"github_pat_0123456789abcdef"}"#,
+            ))
+            .await
+            .unwrap();
+        assert_eq!(token.status(), StatusCode::OK);
+        let status = body(token).await;
+        assert!(status.contains(r#""token":"file""#), "{status}");
+        assert!(
+            !status.contains("github_pat"),
+            "the token must never reach the UI"
+        );
+        let short = app
+            .oneshot(send("/api/sync_set_token", r#"{"token":"short"}"#))
+            .await
+            .unwrap();
+        assert_eq!(short.status(), StatusCode::BAD_REQUEST);
     }
 
     #[tokio::test]

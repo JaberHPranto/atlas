@@ -49,6 +49,10 @@ async function readAnswer(response: Response): Promise<unknown> {
 }
 
 export const httpVault: VaultApi = {
+  syncConfigure: (repo) => call("sync_configure", { repo }),
+  syncNow: () => call("sync_now"),
+  syncSetToken: (token) => call("sync_set_token", { token }),
+  syncStatus: () => call("sync_status"),
   exportUrl: (folder) => `/api/export?folder=${encodeURIComponent(folder)}`,
   importZip: async (file, folder) => {
     let response: Response;

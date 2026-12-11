@@ -12,6 +12,7 @@ use crate::ai::{AiModel, AiProvider, AiSettings, AiStatus, Prompt, Route};
 use crate::error::{AppError, Result};
 use crate::secrets::Secrets;
 use crate::settings::Settings;
+use crate::sync::{SyncReport, SyncStatus};
 use crate::tasks::{self, Project, PROJECTS_FOLDER};
 use crate::transcript::{Transcript, YtDlpStatus};
 use crate::vault::index::{Backlink, NoteSummary, SearchHit};
@@ -395,6 +396,85 @@ impl Core {
     /// Saves a board's scene and, when given, the SVG picture notes show.
     pub fn board_save(&self, path: &str, scene: &str, preview: Option<&str>) -> Result<()> {
         self.with_vault(|v| v.save_board(path, scene, preview))
+    }
+
+    // ---------------------------------------------------------------- sync
+
+    /// The sync repository, where the token is kept, and whether a sync can run.
+    pub async fn sync_status(&self) -> Result<SyncStatus> {
+        let sync = crate::settings::load(&self.dirs.config).sync;
+        let secrets = self.secrets.clone();
+        let token = tokio::task::spawn_blocking(move || secrets.get(crate::sync::TOKEN_SECRET))
+            .await
+            .map_err(|err| AppError::Io(err.to_string()))??;
+        let git = crate::sync::git_version();
+        Ok(SyncStatus {
+            ready: sync.repo.is_some() && token.is_some() && git.is_some(),
+            repo: sync.repo,
+            token: token.map(|(_, place)| place),
+            git,
+            last_synced: sync.last_synced,
+        })
+    }
+
+    /// Chooses the repository to sync with, or stops syncing when `repo` is `None`.
+    pub async fn sync_configure(&self, repo: Option<&str>) -> Result<SyncStatus> {
+        let repo = repo.map(crate::sync::checked_repo).transpose()?;
+        let mut settings = crate::settings::load(&self.dirs.config);
+        settings.sync = crate::sync::SyncSettings {
+            repo,
+            last_synced: None,
+        };
+        crate::settings::save(&self.dirs.config, &settings)?;
+        self.sync_status().await
+    }
+
+    /// Stores the GitHub token, or forgets it when `token` is `None`.
+    pub async fn sync_set_token(&self, token: Option<&str>) -> Result<SyncStatus> {
+        let token = token
+            .map(crate::sync::checked_token)
+            .transpose()?
+            .map(str::to_string);
+        let secrets = self.secrets.clone();
+        tokio::task::spawn_blocking(move || match token {
+            Some(token) => secrets.set(crate::sync::TOKEN_SECRET, &token).map(|_| ()),
+            None => secrets.delete(crate::sync::TOKEN_SECRET),
+        })
+        .await
+        .map_err(|err| AppError::Io(err.to_string()))??;
+        self.sync_status().await
+    }
+
+    /// Commits this machine's changes, merges the remote's, pushes, and re-reads the vault.
+    pub async fn sync_now(&self) -> Result<SyncReport> {
+        let status = self.sync_status().await?;
+        let (Some(repo), Some(_)) = (status.repo, status.token) else {
+            return Err(AppError::InvalidNote(
+                "set a repository and a token first".into(),
+            ));
+        };
+        if status.git.is_none() {
+            return Err(AppError::Io(
+                "Git isn't installed. Install it from git-scm.com and try again.".into(),
+            ));
+        }
+        let root = self.vault_root().ok_or(AppError::VaultClosed)?;
+        let git_dir = crate::sync::git_dir(&self.dirs.data, &root);
+        let secrets = self.secrets.clone();
+        let url = format!("https://github.com/{repo}.git");
+        let report = tokio::task::spawn_blocking(move || {
+            let token = secrets
+                .get(crate::sync::TOKEN_SECRET)?
+                .map(|(token, _)| token);
+            crate::sync::run(&root, &git_dir, &url, token.as_deref())
+        })
+        .await
+        .map_err(|err| AppError::Io(err.to_string()))??;
+        self.with_vault(Vault::reindex)?;
+        let mut settings = crate::settings::load(&self.dirs.config);
+        settings.sync.last_synced = Some(crate::sync::now_stamp());
+        crate::settings::save(&self.dirs.config, &settings)?;
+        Ok(report)
     }
 
     // ------------------------------------------------------------------ AI

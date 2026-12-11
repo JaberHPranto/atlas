@@ -23,6 +23,7 @@ import type {
   NoteSummary,
   Project,
   SearchHit,
+  SyncStatus,
   TreeNode,
   VaultApi,
 } from "./types";
@@ -176,6 +177,22 @@ export function createMockVault(): VaultApi {
     },
     hasKey: false,
   };
+  const syncState: {
+    repo: string | null;
+    token: boolean;
+    lastSynced: string | null;
+  } = {
+    repo: null,
+    token: false,
+    lastSynced: null,
+  };
+  const syncStatus = (): SyncStatus => ({
+    repo: syncState.repo,
+    token: syncState.token ? "file" : null,
+    git: "git version 2.43.0 (browser mock)",
+    lastSynced: syncState.lastSynced,
+    ready: syncState.repo !== null && syncState.token,
+  });
   const aiStatus = (): AiStatus => ({
     settings: ai.settings,
     claudePath: "/home/you/.local/bin/claude",
@@ -688,8 +705,29 @@ export function createMockVault(): VaultApi {
     open: () => later(() => ({ root: MOCK_ROOT, noteCount: notes.size })),
     pickFolder: () => later(() => null),
     exportUrl: () => "#",
+    syncConfigure: (repo) =>
+      later(() => {
+        syncState.repo = repo;
+        return syncStatus();
+      }),
+    syncSetToken: (token) =>
+      later(() => {
+        syncState.token = token !== null;
+        return syncStatus();
+      }),
+    syncStatus: () => later(syncStatus),
+    syncNow: () =>
+      later(() => {
+        syncState.lastSynced = "2026-12-11 12:00";
+        return { uploaded: 2, downloaded: 1, conflicts: 0 };
+      }),
     importZip: () => later(() => ({ added: 0, renamed: 0, skipped: 0 })),
-    settings: () => later(() => ({ vaultPath: null, ai: ai.settings })),
+    settings: () =>
+      later(() => ({
+        vaultPath: null,
+        ai: ai.settings,
+        sync: { repo: syncState.repo, lastSynced: syncState.lastSynced },
+      })),
     aiStatus: () => later(aiStatus),
     aiConfigure: (settings) =>
       later(() => {

@@ -16,6 +16,8 @@ pub struct Settings {
     pub vault_path: Option<String>,
     /// Which AI provider and model answer AI requests.
     pub ai: crate::ai::AiSettings,
+    /// The GitHub repository the vault syncs with.
+    pub sync: crate::sync::SyncSettings,
 }
 
 /// Reads `settings.json` from `config_dir`; anything missing or broken gives defaults.

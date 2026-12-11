@@ -10,7 +10,7 @@ import { srcFromNote } from "./paths";
 import { flushPendingSaves } from "./pending-saves";
 
 /** Query keys live in one place so invalidation stays consistent. */
-const vaultKeys = {
+export const vaultKeys = {
   all: ["vault"] as const,
   info: () => [...vaultKeys.all, "info"] as const,
   tree: () => [...vaultKeys.all, "tree"] as const,
