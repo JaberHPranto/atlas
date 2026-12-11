@@ -33,6 +33,7 @@ export type {
   NoteAction,
   NoteKind,
   NoteSummary,
+  Priority,
   Project,
   SearchHit,
   SecretPlace,

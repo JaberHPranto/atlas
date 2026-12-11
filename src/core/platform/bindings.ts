@@ -123,6 +123,11 @@ export type NoteSummary = { id: string; path: string; title: string; kind: NoteK
 updatedAt: number }
 
 /**
+ * How much a task matters.
+ */
+export type Priority = "low" | "medium" | "high"
+
+/**
  * A project note with its tasks.
  */
 export type Project = { path: string; title: string; tasks: Task[] }
@@ -171,9 +176,13 @@ index: number;
  */
 title: string; done: boolean; 
 /**
- * `YYYY-MM-DD`, if the line ends with `@YYYY-MM-DD`.
+ * `YYYY-MM-DD`, if the line has an `@YYYY-MM-DD`.
  */
-due: string | null }
+due: string | null; priority: Priority | null; 
+/**
+ * Tags without the `#`, in the order written.
+ */
+tags: string[] }
 
 export type Transcript = { videoId: string; 
 /**

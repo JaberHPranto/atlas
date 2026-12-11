@@ -1,14 +1,22 @@
-import { Delete02Icon, Tick02Icon } from "@hugeicons/core-free-icons";
+import {
+  Calendar03Icon,
+  Delete02Icon,
+  Flag01Icon,
+  Tick02Icon,
+} from "@hugeicons/core-free-icons";
 import { useState } from "react";
-import type { Task } from "@/core/platform";
+import type { Priority, Task } from "@/core/platform";
 import type { DueState } from "@/core/tasks/due";
 import { dueLabel, dueState, expandDue } from "@/core/tasks/due";
+import { taskText } from "@/core/tasks/markdown";
 import {
   useEditTask,
   useRemoveTask,
   useToggleTask,
 } from "@/core/vault/queries";
 import { cx, Icon } from "@/design";
+import type { TaskPatch } from "./task-details";
+import { TaskDetails } from "./task-details";
 
 const DUE_TONE: Record<DueState, string> = {
   overdue: "bg-(--soft-coral) text-(--on-soft-coral)",
@@ -25,6 +33,34 @@ function DueChip({ due }: { due: string }) {
       )}
     >
       {dueLabel(due)}
+    </span>
+  );
+}
+
+const PRIORITY_TONE: Record<Priority, string> = {
+  high: "bg-(--soft-coral) text-(--on-soft-coral)",
+  medium: "bg-(--soft-butter) text-(--on-soft-butter)",
+  low: "bg-hover text-muted",
+};
+
+function PriorityChip({ priority }: { priority: Priority }) {
+  return (
+    <span
+      className={cx(
+        "inline-flex h-[22px] shrink-0 items-center gap-1 rounded-full px-2 text-[11.5px] font-semibold capitalize",
+        PRIORITY_TONE[priority]
+      )}
+    >
+      <Icon icon={Flag01Icon} size={11} />
+      {priority}
+    </span>
+  );
+}
+
+function TagChip({ tag }: { tag: string }) {
+  return (
+    <span className="inline-flex h-[22px] shrink-0 items-center rounded-full bg-(--soft-aqua) px-2 font-mono text-[11.5px] font-medium text-(--on-soft-aqua)">
+      #{tag}
     </span>
   );
 }
@@ -97,8 +133,9 @@ export function TaskRow({ path, task }: { path: string; task: Task }) {
   const edit = useEditTask();
   const remove = useRemoveTask();
   const [editing, setEditing] = useState(false);
+  const [details, setDetails] = useState(false);
   const failure = toggle.error ?? edit.error ?? remove.error;
-  const raw = task.due ? `${task.title} @${task.due}` : task.title;
+  const raw = taskText(task);
 
   const commit = (text: string) => {
     const next = expandDue(text);
@@ -110,6 +147,13 @@ export function TaskRow({ path, task }: { path: string; task: Task }) {
       { path, task, text: next },
       { onSuccess: () => setEditing(false) }
     );
+  };
+
+  const change = (patch: TaskPatch) => {
+    const next = taskText({ ...task, ...patch });
+    if (next !== raw) {
+      edit.mutate({ path, task, text: next });
+    }
   };
 
   return (
@@ -139,7 +183,25 @@ export function TaskRow({ path, task }: { path: string; task: Task }) {
             {task.title}
           </button>
         )}
+        {task.tags.map((tag) => (
+          <TagChip key={tag} tag={tag} />
+        ))}
+        {task.priority && !task.done ? (
+          <PriorityChip priority={task.priority} />
+        ) : null}
         {task.due && !task.done ? <DueChip due={task.due} /> : null}
+        <button
+          aria-expanded={details}
+          aria-label={`Due date, priority and tags for "${task.title}"`}
+          className={cx(
+            "hover:bg-hover hover:text-text grid size-7 shrink-0 place-items-center rounded-lg transition-opacity group-focus-within:opacity-100 group-hover:opacity-100",
+            details ? "bg-hover text-text opacity-100" : "text-faint opacity-0"
+          )}
+          onClick={() => setDetails(!details)}
+          type="button"
+        >
+          <Icon icon={Calendar03Icon} size={15} />
+        </button>
         <button
           aria-label={`Remove "${task.title}"`}
           className="text-faint hover:bg-hover hover:text-coral grid size-7 shrink-0 place-items-center rounded-lg opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100"
@@ -149,6 +211,7 @@ export function TaskRow({ path, task }: { path: string; task: Task }) {
           <Icon icon={Delete02Icon} size={15} />
         </button>
       </div>
+      {details ? <TaskDetails onChange={change} task={task} /> : null}
       {failure ? (
         <p className="text-coral pb-2 pl-[34px] text-xs" role="alert">
           {failure.message}

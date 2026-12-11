@@ -1,8 +1,10 @@
 import { ArrowDown01Icon, ArrowRight01Icon } from "@hugeicons/core-free-icons";
 import { Link } from "@tanstack/react-router";
 import { useState } from "react";
-import type { Project } from "@/core/platform";
+import type { Project, Task } from "@/core/platform";
 import { projectTone } from "@/core/tasks/due";
+import type { TaskOrder } from "@/core/tasks/sort";
+import { sortTasks } from "@/core/tasks/sort";
 import {
   useAddTask,
   useCreateProject,
@@ -11,6 +13,7 @@ import {
 import type { Tone } from "@/design";
 import { Button, cx, Dot, HandNote, Icon } from "@/design";
 import { AddTask } from "./add-task";
+import { OrderSwitch, TagFilter, tagsOf } from "./task-filters";
 import { TaskRow } from "./task-row";
 
 const openTasks = (project: Project) => project.tasks.filter((t) => !t.done);
@@ -44,15 +47,16 @@ function FilterPill({
 function ProjectGroup({
   folded,
   onToggle,
+  open,
   project,
   tone,
 }: {
   folded: boolean;
   onToggle: () => void;
+  open: Task[];
   project: Project;
   tone: Tone;
 }) {
-  const open = openTasks(project);
   return (
     <section className="mt-3.5">
       <div className="flex h-10 items-center gap-2">
@@ -175,6 +179,8 @@ export function AllTasksView() {
   const [filter, setFilter] = useState<string | null>(null);
   const [chosen, setChosen] = useState<string>();
   const [folded, setFolded] = useState<ReadonlySet<string>>(new Set());
+  const [order, setOrder] = useState<TaskOrder>("file");
+  const [pickedTag, setPickedTag] = useState<string | null>(null);
 
   // A filter for a project that is gone (deleted or renamed) shows everything.
   const active = list.find((p) => p.path === filter);
@@ -184,7 +190,14 @@ export function AllTasksView() {
     list.find((p) => p.path === chosen)?.path ??
     list[0]?.path ??
     "";
-  const openCount = shown.reduce((n, p) => n + openTasks(p).length, 0);
+  const tags = tagsOf(list);
+  const tag = pickedTag && tags.includes(pickedTag) ? pickedTag : null;
+  const openIn = (p: Project) =>
+    sortTasks(
+      openTasks(p).filter((t) => !tag || t.tags.includes(tag)),
+      order
+    );
+  const openCount = shown.reduce((n, p) => n + openIn(p).length, 0);
 
   const toggleFold = (path: string) =>
     setFolded((old) => {
@@ -205,10 +218,13 @@ export function AllTasksView() {
           <h1 className="font-display text-[32px] leading-10 font-semibold tracking-[-0.03em]">
             All tasks
           </h1>
-          <p className="text-muted mt-1 mb-4 text-sm">
-            {openCount} open across {shown.length}{" "}
-            {shown.length === 1 ? "project" : "projects"}
-          </p>
+          <div className="mt-1 mb-4 flex items-center justify-between gap-4">
+            <p className="text-muted text-sm">
+              {openCount} open across {shown.length}{" "}
+              {shown.length === 1 ? "project" : "projects"}
+            </p>
+            <OrderSwitch onChange={setOrder} value={order} />
+          </div>
           {list.length === 0 && !projects.isPending ? (
             <FirstProject />
           ) : (
@@ -231,6 +247,7 @@ export function AllTasksView() {
                   </FilterPill>
                 ))}
               </div>
+              <TagFilter active={tag} onPick={setPickedTag} tags={tags} />
               <AddTask
                 label="Add a task"
                 onAdd={(text) => add.mutateAsync({ path: addTo, text })}
@@ -247,6 +264,7 @@ export function AllTasksView() {
                   folded={folded.has(project.path)}
                   key={project.path}
                   onToggle={() => toggleFold(project.path)}
+                  open={openIn(project)}
                   project={project}
                   tone={projectTone(project.path, paths)}
                 />

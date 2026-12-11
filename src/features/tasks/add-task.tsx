@@ -5,8 +5,9 @@ import { expandDue } from "@/core/tasks/due";
 import { Icon, Kbd } from "@/design";
 
 /**
- * The add-a-task bar. Enter adds the line; end it with `@today`, `@tomorrow`
- * or `@2026-12-18` to give it a due date. `picker` sits at the right, for a
+ * The add-a-task bar. Enter adds the line; end it with `#tags`, a `!high`,
+ * `!medium` or `!low` priority and a `@today`, `@tomorrow` or `@2026-12-18`
+ * due date (any order). Open a task's details to set them with fields. `picker` sits at the right, for a
  * project choice.
  */
 export function AddTask({
@@ -58,7 +59,7 @@ export function AddTask({
           }}
           placeholder={label}
           ref={ref}
-          title="End with @today, @tomorrow or @2026-12-18 for a due date"
+          title="Add #tags, !high / !medium / !low and @today, @tomorrow or @2026-12-18 at the end"
         />
         {picker}
         <Kbd>Enter</Kbd>

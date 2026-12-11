@@ -163,8 +163,10 @@ kept. Model names are checked as plain ids, so one can never pass as a CLI flag.
 ## Tasks
 
 A project is a note in the `Projects` folder and its tasks are the top-level `- [ ]` /
-`- [x]` lines in it, so the same file is a note you can write in and a task list. A trailing
-`@YYYY-MM-DD` is the due date. `native/src/tasks.rs` reads and edits those lines as plain
+`- [x]` lines in it, so the same file is a note you can write in and a task list. Trailing words, in any
+order, are metadata: `#tag`, `!high` / `!medium` / `!low` and `@YYYY-MM-DD` (the due date).
+A task is written back as `title #tags !priority @date`; look-alike words in the middle of a
+title stay in the title. `native/src/tasks.rs` reads and edits those lines as plain
 text (code fences, sub-lists and the rest of the note are left alone, line endings are kept);
 `Core` reads, changes and saves the note under one vault lock and answers with the updated
 project. An edit names a task by its position and its title, so a view that is out of date

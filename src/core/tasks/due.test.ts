@@ -15,6 +15,12 @@ describe("due dates", () => {
     expect(expandDue("  Ship it  ", NOW)).toBe("Ship it");
     expect(expandDue("@today", NOW)).toBe("@today");
     expect(expandDue("Ship @today it", NOW)).toBe("Ship @today it");
+    expect(expandDue("Ship it @today !high #work", NOW)).toBe(
+      "Ship it @2026-12-11 !high #work"
+    );
+    expect(expandDue("Ship it #work @tomorrow", NOW)).toBe(
+      "Ship it #work @2026-12-12"
+    );
   });
 
   it("rolls past the end of a month and year", () => {

@@ -3,7 +3,9 @@
 //! you can write in and a task list. This module reads and edits those lines as
 //! text; nothing else in the note is touched. Saving goes through the vault.
 //!
-//! A due date is a trailing `@YYYY-MM-DD` on the line: `- [ ] Ship it @2026-12-18`.
+//! A task can end with any of these, in any order: tags (`#work`), a priority
+//! (`!high`, `!medium` or `!low`) and a due date (`@2026-12-18`):
+//! `- [ ] Ship it #work !high @2026-12-18`.
 
 use serde::Serialize;
 
@@ -15,6 +17,18 @@ pub const PROJECTS_FOLDER: &str = "Projects";
 /// Longest task text accepted, in characters.
 const MAX_TASK_CHARS: usize = 300;
 
+/// Longest tag, without its `#`.
+const MAX_TAG_CHARS: usize = 30;
+
+/// How much a task matters.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, specta::Type)]
+#[serde(rename_all = "lowercase")]
+pub enum Priority {
+    Low,
+    Medium,
+    High,
+}
+
 /// One checkbox line of a project note.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
@@ -25,8 +39,11 @@ pub struct Task {
     /// The text without the due date.
     pub title: String,
     pub done: bool,
-    /// `YYYY-MM-DD`, if the line ends with `@YYYY-MM-DD`.
+    /// `YYYY-MM-DD`, if the line has an `@YYYY-MM-DD`.
     pub due: Option<String>,
+    pub priority: Option<Priority>,
+    /// Tags without the `#`, in the order written.
+    pub tags: Vec<String>,
 }
 
 /// A project note with its tasks.
@@ -114,16 +131,68 @@ fn is_date(s: &str) -> bool {
     (1..=12).contains(&month) && (1..=31).contains(&day)
 }
 
-/// Splits a trailing ` @YYYY-MM-DD` off `text`.
-fn split_due(text: &str) -> (&str, Option<&str>) {
-    if let Some(at) = text.rfind(" @") {
-        let (head, tail) = text.split_at(at);
-        let date = &tail[2..];
-        if is_date(date) && !head.trim().is_empty() {
-            return (head.trim_end(), Some(date));
+/// What follows a task's title: a due date, a priority and tags.
+#[derive(Default)]
+struct Meta<'a> {
+    title: &'a str,
+    due: Option<&'a str>,
+    priority: Option<Priority>,
+    tags: Vec<&'a str>,
+}
+
+fn priority_of(token: &str) -> Option<Priority> {
+    let word = token.strip_prefix('!')?;
+    [
+        ("high", Priority::High),
+        ("medium", Priority::Medium),
+        ("low", Priority::Low),
+    ]
+    .into_iter()
+    .find(|(name, _)| word.eq_ignore_ascii_case(name))
+    .map(|(_, priority)| priority)
+}
+
+/// `#word`: starts with a letter, then letters, digits, `_` or `-`. So `#12`
+/// (an issue number) stays part of the title.
+fn tag_of(token: &str) -> Option<&str> {
+    let tag = token.strip_prefix('#')?;
+    let mut chars = tag.chars();
+    let valid = chars.next().is_some_and(|c| c.is_ascii_alphabetic())
+        && chars.all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
+        && tag.len() <= MAX_TAG_CHARS;
+    valid.then_some(tag)
+}
+
+/// Peels `@date`, `!priority` and `#tag` words off the end of `text`, in any
+/// order. The title keeps at least one word, and a second date or priority
+/// stays in the title.
+fn split_meta(text: &str) -> Meta<'_> {
+    let mut meta = Meta {
+        title: text.trim(),
+        ..Meta::default()
+    };
+    while let Some((rest, token)) = meta.title.rsplit_once(' ') {
+        if rest.trim().is_empty() {
+            break;
         }
+        if let Some(date) = token.strip_prefix('@').filter(|d| is_date(d)) {
+            if meta.due.is_some() {
+                break;
+            }
+            meta.due = Some(date);
+        } else if let Some(priority) = priority_of(token) {
+            if meta.priority.is_some() {
+                break;
+            }
+            meta.priority = Some(priority);
+        } else if let Some(tag) = tag_of(token) {
+            meta.tags.insert(0, tag);
+        } else {
+            break;
+        }
+        meta.title = rest.trim_end();
     }
-    (text, None)
+    meta
 }
 
 /// The tasks of a note body, in order.
@@ -133,12 +202,14 @@ pub fn tasks_of(body: &str) -> Vec<Task> {
         .into_iter()
         .zip(0u32..)
         .map(|(f, index)| {
-            let (title, due) = split_due(&f.text);
+            let meta = split_meta(&f.text);
             Task {
                 index,
-                title: title.to_owned(),
+                title: meta.title.to_owned(),
                 done: f.done,
-                due: due.map(str::to_owned),
+                due: meta.due.map(str::to_owned),
+                priority: meta.priority,
+                tags: meta.tags.into_iter().map(str::to_owned).collect(),
             }
         })
         .collect()
@@ -167,7 +238,7 @@ fn locate(lines: &[&str], index: u32, expected_title: &str) -> Result<Found> {
         .into_iter()
         .nth(index as usize)
         .ok_or_else(|| AppError::InvalidNote("that task is gone; reload the project".into()))?;
-    if split_due(&found.text).0 != expected_title {
+    if split_meta(&found.text).title != expected_title {
         return Err(AppError::InvalidNote(
             "that task changed; reload the project".into(),
         ));
@@ -285,6 +356,43 @@ mod tests {
                 ("Also real @tomorrow".into(), false, None)
             ]
         );
+    }
+
+    #[test]
+    fn reads_tags_priority_and_a_date_in_any_order() {
+        let task = &tasks_of("- [ ] Ship it #work !High @2026-12-18 #ui\n")[0];
+        assert_eq!(task.title, "Ship it");
+        assert_eq!(task.tags, vec!["work", "ui"]);
+        assert_eq!(task.priority, Some(Priority::High));
+        assert_eq!(task.due.as_deref(), Some("2026-12-18"));
+        let task = &tasks_of("- [ ] Call back !low\n")[0];
+        assert_eq!(
+            (task.title.as_str(), task.priority),
+            ("Call back", Some(Priority::Low))
+        );
+    }
+
+    #[test]
+    fn words_that_only_look_like_metadata_stay_in_the_title() {
+        let title = |line: &str| tasks_of(line).remove(0).title;
+        assert_eq!(title("- [ ] Fix bug #12\n"), "Fix bug #12");
+        assert_eq!(title("- [ ] Fix #work thing\n"), "Fix #work thing");
+        assert_eq!(title("- [ ] #work\n"), "#work");
+        assert_eq!(title("- [ ] Ship !urgent\n"), "Ship !urgent");
+        // A second priority or date is not metadata: the first one found wins.
+        let task = &tasks_of("- [ ] A !low B !high\n")[0];
+        assert_eq!(
+            (task.title.as_str(), task.priority),
+            ("A !low B", Some(Priority::High))
+        );
+    }
+
+    #[test]
+    fn editing_only_the_metadata_keeps_the_title_guard_working() {
+        let out = edit(NOTE, 2, "Ship it", "Ship it #work !high").unwrap();
+        assert!(out.contains("- [ ] Ship it #work !high\n"));
+        assert_eq!(tasks_of(&out)[2].tags, vec!["work"]);
+        assert!(toggle(&out, 2, "Ship it").is_ok());
     }
 
     #[test]

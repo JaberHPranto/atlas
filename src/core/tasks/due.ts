@@ -15,7 +15,8 @@ const MONTHS = [
   "Dec",
 ];
 const TONES: Tone[] = ["aqua", "butter", "mint", "coral"];
-const DAY_WORD = /^(?<text>.*\S) +@(?<word>today|tomorrow)$/iu;
+const DAY_WORD = /^@(?<day>today|tomorrow)$/iu;
+const META_WORD = /^[@!#]\S+$/u;
 
 const pad = (n: number) => String(n).padStart(2, "0");
 
@@ -30,16 +31,23 @@ const shifted = (now: Date, days: number) => {
 };
 
 /**
- * Turns a trailing `@today` or `@tomorrow` into `@YYYY-MM-DD`, so the saved
- * line says the same thing tomorrow. Anything else is left as typed.
+ * Turns `@today` or `@tomorrow` among the trailing `#tag`, `!priority` and
+ * `@date` words into `@YYYY-MM-DD`, so the saved line says the same thing
+ * tomorrow. Anything else is left as typed.
  */
 export function expandDue(text: string, now = new Date()): string {
-  const found = DAY_WORD.exec(text.trim())?.groups;
-  if (!(found?.text && found.word)) {
-    return text.trim();
+  const words = text.trim().split(" ");
+  for (let i = words.length - 1; i > 0; i -= 1) {
+    const word = words[i] ?? "";
+    if (!META_WORD.test(word)) {
+      break;
+    }
+    const day = DAY_WORD.exec(word)?.groups?.day;
+    if (day) {
+      words[i] = `@${shifted(now, day.toLowerCase() === "today" ? 0 : 1)}`;
+    }
   }
-  const days = found.word.toLowerCase() === "today" ? 0 : 1;
-  return `${found.text} @${shifted(now, days)}`;
+  return words.join(" ");
 }
 
 export type DueState = "overdue" | "today" | "later";

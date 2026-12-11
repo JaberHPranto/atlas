@@ -6,9 +6,12 @@ import {
 import { Link } from "@tanstack/react-router";
 import { useState } from "react";
 import type { Project } from "@/core/platform";
+import type { TaskOrder } from "@/core/tasks/sort";
+import { sortTasks } from "@/core/tasks/sort";
 import { useAddTask, useProjects } from "@/core/vault/queries";
 import { HandNote, Icon } from "@/design";
 import { AddTask } from "./add-task";
+import { OrderSwitch, TagFilter, tagsOf } from "./task-filters";
 import { TaskRow } from "./task-row";
 
 function DoneList({ project }: { project: Project }) {
@@ -41,23 +44,39 @@ function DoneList({ project }: { project: Project }) {
 
 function ProjectBody({ project }: { project: Project }) {
   const add = useAddTask();
+  const [order, setOrder] = useState<TaskOrder>("file");
+  const [picked, setPicked] = useState<string | null>(null);
   const open = project.tasks.filter((t) => !t.done);
   const doneCount = project.tasks.length - open.length;
+  const tags = tagsOf([project]);
+  const tag = picked && tags.includes(picked) ? picked : null;
+  const shown = sortTasks(
+    open.filter((t) => !tag || t.tags.includes(tag)),
+    order
+  );
 
   return (
     <div className="max-w-[720px]">
       <h1 className="font-display text-[32px] leading-10 font-semibold tracking-[-0.03em]">
         {project.title}
       </h1>
-      <p className="text-muted mt-1 mb-5 text-sm">
-        {open.length} open · {doneCount} done
-      </p>
+      <div className="mt-1 mb-5 flex items-center justify-between gap-4">
+        <p className="text-muted text-sm">
+          {open.length} open · {doneCount} done
+        </p>
+        {open.length > 1 ? (
+          <OrderSwitch onChange={setOrder} value={order} />
+        ) : null}
+      </div>
       <AddTask
         label={`Add a task to ${project.title}`}
         onAdd={(text) => add.mutateAsync({ path: project.path, text })}
       />
-      <div className="mt-3.5">
-        {open.map((task) => (
+      <div className="mt-4">
+        <TagFilter active={tag} onPick={setPicked} tags={tags} />
+      </div>
+      <div>
+        {shown.map((task) => (
           <TaskRow key={task.index} path={project.path} task={task} />
         ))}
       </div>
