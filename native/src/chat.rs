@@ -70,6 +70,14 @@ pub struct ChatModel {
     pub id: String,
 }
 
+/// The note a chat is about: it goes along as context with each question.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct ChatNote {
+    pub path: String,
+    pub title: String,
+}
+
 /// A whole chat, as stored.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
@@ -81,7 +89,67 @@ pub struct Chat {
     pub updated_at: i64,
     #[serde(default)]
     pub model: Option<ChatModel>,
+    /// The note the last question was about, if any.
+    #[serde(default)]
+    pub note: Option<ChatNote>,
     pub turns: Vec<ChatTurn>,
+}
+
+/// What the UI sends to ask something.
+#[derive(Debug, Clone, Default, Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase", default)]
+pub struct ChatSend {
+    /// The chat to continue; `None` starts one.
+    pub id: Option<String>,
+    pub text: String,
+    /// Pictures as base64 or data URLs.
+    pub images: Vec<String>,
+    /// The model to answer; `None` is the one in settings.
+    pub model: Option<String>,
+    /// A note (vault path) to send along as context.
+    pub note: Option<String>,
+}
+
+/// What a send reports while it runs, in order: `start`, any number of
+/// `delta`, then one of `done`, `stopped` or `error`.
+#[derive(Debug, Serialize, specta::Type)]
+#[serde(tag = "type", rename_all = "camelCase")]
+pub enum ChatEvent {
+    /// The question is on its way, in chat `id` (new or not).
+    Start {
+        id: String,
+        title: String,
+    },
+    /// The next piece of the answer.
+    Delta {
+        text: String,
+    },
+    /// The answer is in and saved; the whole chat.
+    Done {
+        chat: Chat,
+    },
+    /// Stopped before any answer came; nothing was saved.
+    Stopped,
+    Error {
+        error: AppError,
+    },
+}
+
+/// The longest note sent along as context (characters); more is cut.
+const NOTE_CONTEXT: usize = 100_000;
+
+/// The chat instructions with a note to refer to.
+pub fn system_with_note(title: &str, body: &str) -> String {
+    let cut = body.chars().count() > NOTE_CONTEXT;
+    let mut body: String = body.chars().take(NOTE_CONTEXT).collect();
+    if cut {
+        body.push_str("\n[…the rest of the note is cut]");
+    }
+    format!(
+        "{SYSTEM}\n\nThe user is studying a note of theirs, titled \"{title}\". It is below. \
+Use it when the question is about it, and say what comes from the note and what doesn't.\n\n\
+<note>\n{body}\n</note>"
+    )
 }
 
 /// One chat in the list.
@@ -441,6 +509,7 @@ mod tests {
             title: format!("chat {id}"),
             updated_at,
             model: None,
+            note: None,
             turns: vec![ChatTurn::user("hi"), ChatTurn::assistant("hello")],
         }
     }
@@ -519,6 +588,16 @@ mod tests {
         store.save(&chat("aa", 1)).unwrap();
         store.delete("aa").unwrap();
         assert!(store.read_image("aa", "2-0.png").is_err());
+    }
+
+    #[test]
+    fn a_note_goes_along_in_the_instructions() {
+        let system = system_with_note("Raft", "Leaders replicate the log.");
+        assert!(system.starts_with(SYSTEM));
+        assert!(system.contains("titled \"Raft\""));
+        assert!(system.contains("<note>\nLeaders replicate the log.\n</note>"));
+        let long = system_with_note("Big", &"x".repeat(NOTE_CONTEXT + 50));
+        assert!(long.contains("the rest of the note is cut"));
     }
 
     #[test]

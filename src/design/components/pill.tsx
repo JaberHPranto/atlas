@@ -42,7 +42,7 @@ export function Dot({ tone, size = 8 }: { tone: Tone; size?: number }) {
 
 export function Kbd({ children }: { children: ReactNode }) {
   return (
-    <kbd className="border-line-strong bg-raised text-muted inline-flex h-5 min-w-5 items-center justify-center rounded-md border border-b-2 px-1.5 font-mono text-[10.5px] font-medium">
+    <kbd className="border-line-strong bg-raised text-muted inline-flex h-5 min-w-5 shrink-0 items-center justify-center rounded-md border border-b-2 px-1.5 font-mono text-[10.5px] font-medium whitespace-nowrap">
       {children}
     </kbd>
   );

@@ -5,6 +5,7 @@ import {
 } from "@tanstack/react-router";
 import { BoardEditorDialog } from "@/features/board/board-editor-dialog";
 import { BoardSurface, BoardView } from "@/features/board/board-view";
+import { ChatPanel } from "@/features/chat/chat-panel";
 import { ChatView } from "@/features/chat/chat-view";
 import { HomeView } from "@/features/home/home-view";
 import { NoteView } from "@/features/note/note-view";
@@ -22,6 +23,7 @@ const rootRoute = createRootRoute({
         <AppShell />
         <StudyVideoDialog />
         <BoardEditorDialog />
+        <ChatPanel />
       </>
     );
   },

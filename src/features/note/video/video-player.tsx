@@ -95,7 +95,9 @@ export function VideoPlayer({
         >
           <Icon icon={Clock01Icon} size={14} />
           Timestamp
-          <span className="font-mono text-[11px] opacity-70">Alt T</span>
+          <span className="font-mono text-[11px] whitespace-nowrap opacity-70">
+            Alt T
+          </span>
         </button>
       </div>
     </div>

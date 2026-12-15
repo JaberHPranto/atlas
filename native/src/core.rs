@@ -39,6 +39,18 @@ fn project_of(summary: &NoteSummary, body: &str) -> Project {
 /// old Tauri identifier, so settings and downloaded tools carry over.
 const APP_ID: &str = "dev.pranto.atlas";
 
+/// While alive, a chat counts as answering; dropping it (done, failed or
+/// stopped) frees the chat for the next question.
+struct Answering<'a>(&'a Core, String);
+
+impl Drop for Answering<'_> {
+    fn drop(&mut self) {
+        if let Ok(mut answering) = self.0.answering.lock() {
+            answering.remove(&self.1);
+        }
+    }
+}
+
 /// The AI provider in settings, ready to send to.
 enum Provider {
     ClaudeCode { bin: PathBuf, model: Option<String> },
@@ -148,6 +160,8 @@ pub struct Core {
     this: Weak<Core>,
     /// API keys: the keychain, else a private file under the data folder.
     secrets: Secrets,
+    /// Chats answering right now, each with its stop flag.
+    answering: Mutex<std::collections::HashMap<String, Arc<std::sync::atomic::AtomicBool>>>,
 }
 
 impl Core {
@@ -173,6 +187,7 @@ impl Core {
             changes: broadcast::channel(64).0,
             this: this.clone(),
             secrets: Secrets::new(dirs.data.join("secrets")),
+            answering: Mutex::default(),
             dirs,
         });
         if opened {
@@ -660,47 +675,103 @@ impl Core {
         self.chats().delete(id)
     }
 
-    /// Sends `text` and `pictures` (base64) in chat `id` (a new chat when
-    /// `None`), answered by `model` (the setting's when `None`), and returns
-    /// the chat with the answer. Nothing is saved unless the model answers,
-    /// so a failed send leaves the chat as it was.
-    pub async fn chat_send(
+    /// Asks something in a chat and reports as it goes through `report`:
+    /// `start`, the answer piece by piece, then `done` with the saved chat
+    /// (or `stopped`). Nothing is saved unless an answer comes, so a failed
+    /// send leaves the chat as it was. A stopped answer keeps what came.
+    /// An `Err` is for the caller to report.
+    pub async fn chat_stream(
         &self,
-        id: Option<&str>,
-        text: &str,
-        pictures: &[String],
-        model: Option<String>,
-    ) -> Result<crate::chat::Chat> {
-        use crate::chat::{Chat, ChatModel, ChatTurn};
-        let pictures = crate::chat::checked_pictures(pictures)?;
-        let text = crate::chat::checked_message(text, !pictures.is_empty())?;
-        let model = crate::ai::checked_model(model)?;
+        send: crate::chat::ChatSend,
+        report: &(dyn Fn(crate::chat::ChatEvent) + Send + Sync),
+    ) -> Result<()> {
+        use crate::chat::{Chat, ChatEvent, ChatModel, ChatTurn};
+        let pictures = crate::chat::checked_pictures(&send.images)?;
+        let text = crate::chat::checked_message(&send.text, !pictures.is_empty())?;
+        let model = crate::ai::checked_model(send.model)?;
+        let note = match send.note.as_deref() {
+            Some(path) => Some(self.note_read(path)?),
+            None => None,
+        };
         let store = self.chats();
-        let mut chat = match id {
+        let mut chat = match send.id.as_deref() {
             Some(id) => store.get(id)?,
             None => Chat {
                 id: crate::chat::new_id(),
                 title: crate::chat::title_from(&text),
                 updated_at: crate::chat::now(),
                 model: None,
+                note: None,
                 turns: Vec::new(),
             },
         };
+        let stop = self.start_answering(&chat.id)?;
+        let _done = Answering(self, chat.id.clone());
+
         chat.turns.push(ChatTurn::user(text));
         let provider = self.ai_provider().await?.with_model(model);
+        let system = note.as_ref().map_or_else(
+            || crate::chat::SYSTEM.to_owned(),
+            |n| crate::chat::system_with_note(&n.front.title, &n.body),
+        );
         let sent = crate::chat::recent(&chat.turns, |turn| store.image_bytes(&chat.id, turn));
         let messages = store.messages(&chat.id, sent, &pictures)?;
-        let answer = crate::ai::chat(provider.route(), crate::chat::SYSTEM, &messages).await?;
+        report(ChatEvent::Start {
+            id: chat.id.clone(),
+            title: chat.title.clone(),
+        });
+        let streamed = crate::ai::chat_stream(provider.route(), &system, &messages, &mut |piece| {
+            report(ChatEvent::Delta {
+                text: piece.to_owned(),
+            });
+            !stop.load(std::sync::atomic::Ordering::Relaxed)
+        })
+        .await?;
+        if streamed.text.trim().is_empty() {
+            report(ChatEvent::Stopped);
+            return Ok(());
+        }
         let index = chat.turns.len() - 1;
         chat.turns[index].images = store.save_images(&chat.id, index, &pictures)?;
-        chat.turns.push(ChatTurn::assistant(answer.trim()));
+        chat.turns.push(ChatTurn::assistant(streamed.text.trim()));
         chat.model = provider.model_id().map(|id| ChatModel {
             provider: provider.kind(),
             id: id.to_owned(),
         });
+        chat.note = note.map(|n| crate::chat::ChatNote {
+            path: n.summary.path,
+            title: n.front.title,
+        });
         chat.updated_at = crate::chat::now();
         store.save(&chat)?;
-        Ok(chat)
+        report(ChatEvent::Done { chat });
+        Ok(())
+    }
+
+    /// Marks chat `id` as answering; one answer at a time per chat.
+    fn start_answering(&self, id: &str) -> Result<Arc<std::sync::atomic::AtomicBool>> {
+        let mut answering = self
+            .answering
+            .lock()
+            .map_err(|_| AppError::Ai("chat lock poisoned".into()))?;
+        if answering.contains_key(id) {
+            return Err(AppError::InvalidNote("this chat is still answering".into()));
+        }
+        let stop = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        answering.insert(id.to_owned(), stop.clone());
+        Ok(stop)
+    }
+
+    /// Stops chat `id`'s answer where it is; `false` if none was running.
+    pub fn chat_stop(&self, id: &str) -> bool {
+        self.answering
+            .lock()
+            .ok()
+            .and_then(|answering| answering.get(id).cloned())
+            .is_some_and(|stop| {
+                stop.store(true, std::sync::atomic::Ordering::Relaxed);
+                true
+            })
     }
 
     /// A picture sent in a chat, for showing it.

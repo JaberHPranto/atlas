@@ -12,7 +12,7 @@ import {
   rewriteLinks,
 } from "@/core/vault/links";
 import { formatTime, videoId, watchUrl } from "@/core/video/youtube";
-import type { Chat } from "./bindings";
+import type { Chat, ChatEvent, ChatSend } from "./bindings";
 import { VaultError } from "./errors";
 import { mockAnswer, mockTitle, seedChats, summaryOf } from "./mock-chat";
 import type {
@@ -112,6 +112,7 @@ const MOCK_TRANSCRIPT = [
 ].map((text, i) => ({ start: 12 + i * 47, text }));
 
 const BOARD_EXT = ".excalidraw";
+const AFTER_SPACE = /(?<= )/u;
 const MOCK_ROOT = "~/Documents/Atlas (browser mock)";
 const nowSecs = () => Math.floor(Date.now() / 1000);
 
@@ -204,6 +205,92 @@ export function createMockVault(): VaultApi {
     seedChats(nowSecs()).map((c) => [c.id, c])
   );
   const chatImages = new Map<string, string>();
+  /** Chats answering now; `chatStop` takes one out to stop it. */
+  const answering = new Set<string>();
+  const wait = (ms: number) =>
+    new Promise((resolve) => setTimeout(resolve, ms));
+
+  /** Starts or continues a chat for `send`, with the user's turn added. */
+  const chatFor = (send: ChatSend, text: string): Chat => {
+    const chat: Chat = send.id
+      ? structuredClone(getChat(send.id))
+      : {
+          id: `${Date.now().toString(16)}-${Math.random().toString(16).slice(2, 10)}`,
+          title: mockTitle(text),
+          updatedAt: nowSecs(),
+          model: null,
+          note: null,
+          turns: [],
+        };
+    const index = chat.turns.length;
+    const names = send.images.map((data, i) => {
+      const name = `${index}-${i}.png`;
+      chatImages.set(`${chat.id}/${name}`, data);
+      return name;
+    });
+    chat.turns.push({ role: "user", text, images: names });
+    return chat;
+  };
+
+  /** Streams a canned answer word by word, like the real server's events. */
+  const mockChatStream = async (
+    send: ChatSend,
+    onEvent: (event: ChatEvent) => void,
+    signal?: AbortSignal
+  ) => {
+    await wait(250);
+    const text = send.text.trim();
+    if (!(text || send.images.length > 0)) {
+      onEvent({
+        type: "error",
+        error: { kind: "invalidNote", message: "type a message first" },
+      });
+      return;
+    }
+    if (!aiStatus().ready) {
+      onEvent({
+        type: "error",
+        error: {
+          kind: "invalidNote",
+          message: "the AI provider isn't set up yet",
+        },
+      });
+      return;
+    }
+    const chat = chatFor(send, text);
+    const { settings } = aiStatus();
+    const { provider } = settings;
+    const used =
+      send.model ??
+      (provider === "openRouter"
+        ? settings.openrouterModel
+        : settings.claudeModel);
+    const about = send.note ? notes.get(send.note)?.summary : undefined;
+    const answer = mockAnswer(
+      `${text} (${used ?? "default model"}${about ? `, about ${about.title}` : ""})`
+    );
+    answering.add(chat.id);
+    onEvent({ type: "start", id: chat.id, title: chat.title });
+    const words = answer.split(AFTER_SPACE);
+    let sent = "";
+    const step = async (i: number): Promise<void> => {
+      if (i >= words.length || !answering.has(chat.id) || signal?.aborted) {
+        return;
+      }
+      sent += words[i];
+      onEvent({ type: "delta", text: words[i] ?? "" });
+      await wait(25);
+      return step(i + 1);
+    };
+    await step(0);
+    answering.delete(chat.id);
+    chat.turns.push({ role: "assistant", text: sent.trim(), images: [] });
+    chat.model = used ? { provider, id: used } : null;
+    chat.note = about ? { path: about.path, title: about.title } : null;
+    chat.updatedAt = nowSecs();
+    chats.set(chat.id, chat);
+    onEvent({ type: "done", chat: structuredClone(chat) });
+  };
   const getChat = (id: string): Chat =>
     chats.get(id) ?? fail("notFound", `chat ${id}`);
 
@@ -779,50 +866,13 @@ export function createMockVault(): VaultApi {
         chats.delete(id);
         return null;
       }),
-    chatSend: (id, text, images, model) =>
-      new Promise((resolve) => setTimeout(resolve, 700)).then(() => {
-        const message =
-          text.trim() ||
-          (images.length > 0
-            ? ""
-            : fail("invalidNote", "type a message first"));
-        if (!aiStatus().ready) {
-          fail("invalidNote", "the AI provider isn't set up yet");
-        }
-        const chat: Chat = id
-          ? structuredClone(getChat(id))
-          : {
-              id: `${Date.now().toString(16)}-${Math.random().toString(16).slice(2, 10)}`,
-              title: mockTitle(message),
-              updatedAt: nowSecs(),
-              model: null,
-              turns: [],
-            };
-        const index = chat.turns.length;
-        const names = images.map((data, i) => {
-          const name = `${index}-${i}.png`;
-          chatImages.set(`${chat.id}/${name}`, data);
-          return name;
-        });
-        const { settings } = aiStatus();
-        const { provider } = settings;
-        const used =
-          model ??
-          (provider === "openRouter"
-            ? settings.openrouterModel
-            : settings.claudeModel);
-        chat.model = used ? { provider, id: used } : null;
-        chat.turns.push(
-          { role: "user", text: message, images: names },
-          {
-            role: "assistant",
-            text: mockAnswer(`${message} (${used ?? "default model"})`),
-            images: [],
-          }
-        );
-        chat.updatedAt = nowSecs();
-        chats.set(chat.id, chat);
-        return structuredClone(chat);
+    chatStream: (send, onEvent, signal) =>
+      mockChatStream(send, onEvent, signal),
+    chatStop: (id) =>
+      later(() => {
+        const running = answering.has(id);
+        answering.delete(id);
+        return running;
       }),
     chatImageUrl: (chat, name) => chatImages.get(`${chat}/${name}`) ?? "",
     chatSaveNote: (id) =>

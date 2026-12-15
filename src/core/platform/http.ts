@@ -1,5 +1,12 @@
-import type { AppError, ImportReport, VaultChanged } from "./bindings";
+import type {
+  AppError,
+  ChatEvent,
+  ChatSend,
+  ImportReport,
+  VaultChanged,
+} from "./bindings";
 import { VaultError } from "./errors";
+import { sseReader } from "./sse";
 import type { VaultApi } from "./types";
 
 /**
@@ -28,6 +35,55 @@ async function call<T>(
     );
   }
   return (await readAnswer(response)) as T;
+}
+
+/** `POST /api/chat-stream`, read event by event as the answer arrives. */
+async function chatStream(
+  send: ChatSend,
+  onEvent: (event: ChatEvent) => void,
+  signal?: AbortSignal
+): Promise<void> {
+  let response: Response;
+  try {
+    response = await fetch("/api/chat-stream", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(send),
+      signal,
+    });
+  } catch (cause) {
+    if (signal?.aborted) {
+      return;
+    }
+    throw new VaultError(
+      {
+        kind: "io",
+        message: "Atlas isn't running. Open it again from the launcher.",
+      },
+      { cause }
+    );
+  }
+  if (!(response.ok && response.body)) {
+    await readAnswer(response);
+    return;
+  }
+  const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
+  const read = sseReader((data) => onEvent(JSON.parse(data) as ChatEvent));
+  const pump = async (): Promise<void> => {
+    const { value, done } = await reader.read();
+    if (done) {
+      return;
+    }
+    read(value);
+    return pump();
+  };
+  try {
+    await pump();
+  } catch (cause) {
+    if (!signal?.aborted) {
+      throw cause;
+    }
+  }
 }
 
 /** The JSON of a good answer; anything else is thrown as a `VaultError`. */
@@ -96,8 +152,8 @@ export const httpVault: VaultApi = {
   chatGet: (id) => call("chat_get", { id }),
   chatList: () => call("chat_list"),
   chatSaveNote: (id) => call("chat_save_note", { id }),
-  chatSend: (id, text, images, model) =>
-    call("chat_send", { id, text, images, model }),
+  chatStream: (send, onEvent, signal) => chatStream(send, onEvent, signal),
+  chatStop: (id) => call("chat_stop", { id }),
   chatImageUrl: (chat, name) =>
     `/api/chat-image?chat=${encodeURIComponent(chat)}&name=${encodeURIComponent(name)}`,
   info: () => call("vault_info"),

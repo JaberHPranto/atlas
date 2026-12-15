@@ -198,9 +198,23 @@ pub async fn complete(route: Route<'_>, prompt: &Prompt) -> Result<String> {
     .await
 }
 
-/// Answers the last message of a conversation. `messages` must end with the
-/// user's; the caller keeps it under the size limit (oldest turns dropped).
-pub async fn chat(route: Route<'_>, system: &str, messages: &[Message]) -> Result<String> {
+/// A streamed answer: everything that came, and whether it was cut short.
+#[derive(Debug, PartialEq, Eq)]
+pub struct Streamed {
+    pub text: String,
+    pub stopped: bool,
+}
+
+/// Answers the last message of a conversation, handing each new piece of
+/// the answer to `on_text` as it arrives; `on_text` returns `false` to stop.
+/// `messages` must end with the user's; the caller keeps it under the size
+/// limit (oldest turns dropped).
+pub async fn chat_stream(
+    route: Route<'_>,
+    system: &str,
+    messages: &[Message],
+    on_text: &mut (dyn FnMut(&str) -> bool + Send),
+) -> Result<Streamed> {
     let last_is_user = messages.last().is_some_and(|m| {
         m.role == ChatRole::User && !(m.text.trim().is_empty() && m.images.is_empty())
     });
@@ -213,18 +227,29 @@ pub async fn chat(route: Route<'_>, system: &str, messages: &[Message]) -> Resul
             "this chat is too long to send in one go".into(),
         ));
     }
-    ask(route, system, messages).await
-}
-
-async fn ask(route: Route<'_>, system: &str, messages: &[Message]) -> Result<String> {
-    let answer = match route {
+    let streamed = match route {
         Route::ClaudeCode { bin, model } => {
             let input = if messages.iter().any(|m| !m.images.is_empty()) {
                 ClaudeInput::Stream(stream_input(messages))
             } else {
                 ClaudeInput::Text(transcript(messages))
             };
-            claude_code(bin, model, system, &input).await?
+            claude_code_stream(bin, model, system, &input, on_text).await?
+        }
+        Route::OpenRouter { base, key, model } => {
+            openrouter_stream(base, key, model, system, messages, on_text).await?
+        }
+    };
+    if streamed.text.trim().is_empty() && !streamed.stopped {
+        return Err(AppError::Ai("the model sent an empty answer".into()));
+    }
+    Ok(streamed)
+}
+
+async fn ask(route: Route<'_>, system: &str, messages: &[Message]) -> Result<String> {
+    let answer = match route {
+        Route::ClaudeCode { bin, model } => {
+            claude_code(bin, model, system, &transcript(messages)).await?
         }
         Route::OpenRouter { base, key, model } => {
             openrouter(base, key, model, system, messages).await?
@@ -422,32 +447,20 @@ enum ClaudeInput {
     Stream(String),
 }
 
-async fn claude_code(
+/// `claude -p` with no tools, no MCP servers and no saved session, from an
+/// empty folder (returned too, so it lives as long as the run).
+fn claude_command(
     bin: &Path,
     model: Option<&str>,
     system: &str,
-    input: &ClaudeInput,
-) -> Result<String> {
-    use tokio::io::AsyncWriteExt;
-    use tokio::process::Command;
-
-    // An empty folder, so no project instructions or files are picked up.
+    format: &[&str],
+) -> Result<(tokio::process::Command, tempfile::TempDir)> {
     let cwd = tempfile::tempdir()?;
-    let mut command = Command::new(bin);
+    let mut command = tokio::process::Command::new(bin);
     command
         .current_dir(cwd.path())
         .arg("-p")
-        .args(match input {
-            ClaudeInput::Text(_) => &["--output-format", "json"][..],
-            // Stream input needs stream output, and print mode wants --verbose for it.
-            ClaudeInput::Stream(_) => &[
-                "--input-format",
-                "stream-json",
-                "--output-format",
-                "stream-json",
-                "--verbose",
-            ][..],
-        })
+        .args(format)
         .args([
             "--tools",
             "",
@@ -463,18 +476,150 @@ async fn claude_code(
     if let Some(model) = model {
         command.args(["--model", model]);
     }
+    Ok((command, cwd))
+}
+
+/// Starts the command and writes `input` to its stdin, then closes it. The
+/// material goes in on stdin: no length limit, nothing in `ps`.
+async fn spawn_with_input(
+    command: &mut tokio::process::Command,
+    input: &str,
+) -> Result<tokio::process::Child> {
+    use tokio::io::AsyncWriteExt;
     let mut child = command
         .spawn()
         .map_err(|err| AppError::Ai(format!("couldn't start Claude Code: {err}")))?;
-    // The material goes in on stdin: no length limit, nothing in `ps`.
     if let Some(mut stdin) = child.stdin.take() {
-        let (ClaudeInput::Text(text) | ClaudeInput::Stream(text)) = input;
-        stdin.write_all(text.as_bytes()).await?;
+        stdin.write_all(input.as_bytes()).await?;
     }
+    Ok(child)
+}
+
+async fn claude_code(bin: &Path, model: Option<&str>, system: &str, input: &str) -> Result<String> {
+    let (mut command, _cwd) = claude_command(bin, model, system, &["--output-format", "json"])?;
+    let child = spawn_with_input(&mut command, input).await?;
     let output = tokio::time::timeout(TIMEOUT, child.wait_with_output())
         .await
         .map_err(|_| AppError::Ai("Claude Code took too long to answer".into()))??;
     read_claude_output(&output.stdout, &output.stderr)
+}
+
+/// One line of `claude -p --output-format stream-json` that matters here.
+#[derive(Debug, PartialEq)]
+enum ClaudeLine {
+    /// A piece of the answer (with `--include-partial-messages`).
+    Text(String),
+    /// The final result: the whole answer, or an error.
+    Done(std::result::Result<String, String>),
+    Other,
+}
+
+fn claude_line(line: &str) -> ClaudeLine {
+    let Ok(v) = serde_json::from_str::<serde_json::Value>(line) else {
+        return ClaudeLine::Other;
+    };
+    if v["type"] == "stream_event"
+        && v["event"]["type"] == "content_block_delta"
+        && v["event"]["delta"]["type"] == "text_delta"
+    {
+        return v["event"]["delta"]["text"]
+            .as_str()
+            .map_or(ClaudeLine::Other, |t| ClaudeLine::Text(t.to_owned()));
+    }
+    if v["type"] == "result" {
+        let text = v["result"].as_str().unwrap_or_default().to_owned();
+        return ClaudeLine::Done(if v["is_error"] == true {
+            Err(text)
+        } else {
+            Ok(text)
+        });
+    }
+    ClaudeLine::Other
+}
+
+/// Runs `claude -p` with `stream-json` output and partial messages, passing
+/// each piece of text on as it comes. Stopping kills the CLI.
+async fn claude_code_stream(
+    bin: &Path,
+    model: Option<&str>,
+    system: &str,
+    input: &ClaudeInput,
+    on_text: &mut (dyn FnMut(&str) -> bool + Send),
+) -> Result<Streamed> {
+    use tokio::io::{AsyncBufReadExt, AsyncReadExt};
+    let mut format = vec![
+        "--output-format",
+        "stream-json",
+        "--verbose",
+        "--include-partial-messages",
+    ];
+    let text = match input {
+        ClaudeInput::Text(text) => text,
+        ClaudeInput::Stream(lines) => {
+            format.extend(["--input-format", "stream-json"]);
+            lines
+        }
+    };
+    let (mut command, _cwd) = claude_command(bin, model, system, &format)?;
+    let mut child = spawn_with_input(&mut command, text).await?;
+    // Read stderr alongside, so a chatty CLI can never block on a full pipe.
+    let mut stderr = child.stderr.take();
+    let errors = tokio::spawn(async move {
+        let mut said = String::new();
+        if let Some(stderr) = stderr.as_mut() {
+            let _ = stderr.read_to_string(&mut said).await;
+        }
+        said
+    });
+    let stdout = child
+        .stdout
+        .take()
+        .ok_or_else(|| AppError::Ai("Claude Code gave no output".into()))?;
+    let mut lines = tokio::io::BufReader::new(stdout).lines();
+    let deadline = tokio::time::Instant::now() + TIMEOUT;
+    let mut answer = String::new();
+    let mut done = None;
+    loop {
+        let line = tokio::time::timeout_at(deadline, lines.next_line())
+            .await
+            .map_err(|_| AppError::Ai("Claude Code took too long to answer".into()))??;
+        let Some(line) = line else { break };
+        match claude_line(&line) {
+            ClaudeLine::Text(piece) => {
+                answer.push_str(&piece);
+                if !on_text(&piece) {
+                    let _ = child.kill().await;
+                    return Ok(Streamed {
+                        text: answer,
+                        stopped: true,
+                    });
+                }
+            }
+            ClaudeLine::Done(result) => done = Some(result),
+            ClaudeLine::Other => {}
+        }
+    }
+    let _ = child.wait().await;
+    match done {
+        // The result is the whole answer; it also covers a CLI that sent no pieces.
+        Some(Ok(text)) => {
+            if answer.is_empty() && !text.is_empty() {
+                on_text(&text);
+            }
+            Ok(Streamed {
+                text: if text.is_empty() { answer } else { text },
+                stopped: false,
+            })
+        }
+        Some(Err(text)) => Err(AppError::Ai(format!("Claude Code: {}", first_line(&text)))),
+        None => {
+            let said = errors.await.unwrap_or_default();
+            Err(AppError::Ai(format!(
+                "Claude Code didn't answer: {}",
+                first_line(&said)
+            )))
+        }
+    }
 }
 
 /// The result object: all of stdout with `json` output, or the last
@@ -526,13 +671,12 @@ fn client() -> Result<reqwest::Client> {
         .map_err(|err| AppError::Ai(err.to_string()))
 }
 
-async fn openrouter(
-    base: &str,
-    key: &str,
+fn openrouter_body(
     model: &str,
     system: &str,
     turns: &[Message],
-) -> Result<String> {
+    stream: bool,
+) -> serde_json::Value {
     let mut messages = vec![serde_json::json!({ "role": "system", "content": system })];
     messages.extend(turns.iter().map(|m| {
         let content = if m.images.is_empty() {
@@ -549,21 +693,127 @@ async fn openrouter(
         };
         serde_json::json!({ "role": tag(m.role), "content": content })
     }));
-    let body = serde_json::json!({ "model": model, "messages": messages });
-    let response = client()?
+    serde_json::json!({ "model": model, "messages": messages, "stream": stream })
+}
+
+async fn openrouter_send(
+    base: &str,
+    key: &str,
+    body: &serde_json::Value,
+) -> Result<reqwest::Response> {
+    client()?
         .post(format!("{base}/chat/completions"))
         .bearer_auth(key)
         .header("X-Title", "Atlas")
-        .json(&body)
+        .json(body)
         .send()
         .await
-        .map_err(|err| unreachable("OpenRouter", &err))?;
+        .map_err(|err| unreachable("OpenRouter", &err))
+}
+
+async fn openrouter(
+    base: &str,
+    key: &str,
+    model: &str,
+    system: &str,
+    turns: &[Message],
+) -> Result<String> {
+    let response =
+        openrouter_send(base, key, &openrouter_body(model, system, turns, false)).await?;
     let status = response.status();
     let text = response
         .text()
         .await
         .map_err(|err| AppError::Ai(err.to_string()))?;
     read_openrouter_answer(status.as_u16(), &text)
+}
+
+/// One line of OpenRouter's event stream that matters here.
+#[derive(Debug, PartialEq)]
+enum SseLine {
+    Text(String),
+    Done,
+    Error(String),
+    Other,
+}
+
+fn sse_line(line: &str) -> SseLine {
+    let Some(data) = line.strip_prefix("data:").map(str::trim) else {
+        return SseLine::Other; // blank lines, `: OPENROUTER PROCESSING` comments
+    };
+    if data == "[DONE]" {
+        return SseLine::Done;
+    }
+    let Ok(v) = serde_json::from_str::<serde_json::Value>(data) else {
+        return SseLine::Other;
+    };
+    if let Some(message) = v["error"]["message"].as_str() {
+        return SseLine::Error(message.to_owned());
+    }
+    v["choices"][0]["delta"]["content"]
+        .as_str()
+        .filter(|t| !t.is_empty())
+        .map_or(SseLine::Other, |t| SseLine::Text(t.to_owned()))
+}
+
+/// Asks OpenRouter with `"stream": true` and passes each piece on as it comes.
+async fn openrouter_stream(
+    base: &str,
+    key: &str,
+    model: &str,
+    system: &str,
+    turns: &[Message],
+    on_text: &mut (dyn FnMut(&str) -> bool + Send),
+) -> Result<Streamed> {
+    let mut response =
+        openrouter_send(base, key, &openrouter_body(model, system, turns, true)).await?;
+    let status = response.status().as_u16();
+    if !(200..300).contains(&status) {
+        let body = response.text().await.unwrap_or_default();
+        return Err(read_openrouter_answer(status, &body)
+            .err()
+            .unwrap_or_else(|| AppError::Ai(openrouter_problem(status, "no answer"))));
+    }
+    let deadline = tokio::time::Instant::now() + TIMEOUT;
+    let mut pending: Vec<u8> = Vec::new();
+    let mut answer = String::new();
+    loop {
+        let chunk = tokio::time::timeout_at(deadline, response.chunk())
+            .await
+            .map_err(|_| AppError::Ai("OpenRouter took too long to answer".into()))?
+            .map_err(|err| unreachable("OpenRouter", &err))?;
+        let Some(chunk) = chunk else { break };
+        pending.extend_from_slice(&chunk);
+        // Whole lines only: a chunk can end in the middle of a character.
+        while let Some(end) = pending.iter().position(|b| *b == b'\n') {
+            let line: Vec<u8> = pending.drain(..=end).collect();
+            match sse_line(String::from_utf8_lossy(&line).trim_end()) {
+                SseLine::Text(piece) => {
+                    answer.push_str(&piece);
+                    if !on_text(&piece) {
+                        return Ok(Streamed {
+                            text: answer,
+                            stopped: true,
+                        });
+                    }
+                }
+                SseLine::Done => {
+                    return Ok(Streamed {
+                        text: answer,
+                        stopped: false,
+                    });
+                }
+                SseLine::Error(message) => {
+                    return Err(AppError::Ai(openrouter_problem(status, &message)));
+                }
+                SseLine::Other => {}
+            }
+        }
+    }
+    Ok(Streamed {
+        text: answer,
+        stopped: false,
+    })
 }
 
 fn read_openrouter_answer(status: u16, body: &str) -> Result<String> {
@@ -772,6 +1022,76 @@ mod tests {
         assert_eq!(blocks[1]["source"]["data"], "AAAA");
     }
 
+    /// A stand-in OpenRouter on localhost that streams an answer in two
+    /// chunks, one of which ends inside a two-byte character.
+    #[tokio::test]
+    async fn openrouter_streams_pieces_across_chunk_edges() {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let base = format!("http://{}", listener.local_addr().unwrap());
+        tokio::spawn(async move {
+            let (mut socket, _) = listener.accept().await.unwrap();
+            let mut request = vec![0u8; 65536];
+            let _ = socket.read(&mut request).await.unwrap();
+            let body = ": OPENROUTER PROCESSING\n\ndata: {\"choices\":[{\"delta\":{\"content\":\"caf\u{e9} \"}}]}\n\ndata: {\"choices\":[{\"delta\":{\"content\":\"ok\"}}]}\n\ndata: [DONE]\n\n";
+            let bytes = body.as_bytes();
+            let cut = body.find('\u{e9}').unwrap() + 1; // inside the é
+            let head = format!(
+                "HTTP/1.1 200 OK\r\ncontent-type: text/event-stream\r\ncontent-length: {}\r\n\r\n",
+                bytes.len()
+            );
+            socket.write_all(head.as_bytes()).await.unwrap();
+            socket.write_all(&bytes[..cut]).await.unwrap();
+            socket.flush().await.unwrap();
+            tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+            socket.write_all(&bytes[cut..]).await.unwrap();
+        });
+        let route = Route::OpenRouter {
+            base: &base,
+            key: "test-key-123456",
+            model: "x/y",
+        };
+        let mut pieces = Vec::new();
+        let streamed = chat_stream(route, "Be brief.", &[Message::user("hi")], &mut |t| {
+            pieces.push(t.to_owned());
+            true
+        })
+        .await
+        .unwrap();
+        assert_eq!(pieces, ["caf\u{e9} ", "ok"]);
+        assert_eq!(
+            streamed,
+            Streamed {
+                text: "caf\u{e9} ok".into(),
+                stopped: false
+            }
+        );
+    }
+
+    #[test]
+    fn stream_lines_give_pieces_and_the_result() {
+        let piece = r#"{"type":"stream_event","event":{"type":"content_block_delta","delta":{"type":"text_delta","text":"Hi"}}}"#;
+        assert_eq!(claude_line(piece), ClaudeLine::Text("Hi".into()));
+        let thinking = r#"{"type":"stream_event","event":{"type":"content_block_delta","delta":{"type":"thinking_delta","thinking":"hm"}}}"#;
+        assert_eq!(claude_line(thinking), ClaudeLine::Other);
+        assert_eq!(
+            claude_line(r#"{"type":"result","is_error":true,"result":"Not logged in"}"#),
+            ClaudeLine::Done(Err("Not logged in".into()))
+        );
+        assert_eq!(claude_line("not json"), ClaudeLine::Other);
+
+        assert_eq!(
+            sse_line(r#"data: {"choices":[{"delta":{"content":"Hel"}}]}"#),
+            SseLine::Text("Hel".into())
+        );
+        assert_eq!(sse_line(": OPENROUTER PROCESSING"), SseLine::Other);
+        assert_eq!(sse_line("data: [DONE]"), SseLine::Done);
+        assert_eq!(
+            sse_line(r#"data: {"error":{"message":"overloaded"}}"#),
+            SseLine::Error("overloaded".into())
+        );
+    }
+
     #[test]
     fn stream_output_gives_its_result_line() {
         let out = b"{\"type\":\"system\"}\n{\"type\":\"assistant\"}\n{\"type\":\"result\",\"is_error\":false,\"result\":\"a cat\"}\n";
@@ -817,10 +1137,12 @@ printf '{"is_error":false,"result":"got %s"}' "$input"
         std::fs::write(
             &bin,
             r#"#!/bin/sh
-case "$*" in *"-p --input-format stream-json --output-format stream-json --verbose --tools "*) ;; *) echo "bad args: $*" >&2; exit 1;; esac
+case "$*" in *"-p --output-format stream-json --verbose --include-partial-messages --input-format stream-json --tools "*) ;; *) echo "bad args: $*" >&2; exit 1;; esac
 input=$(cat)
 case "$input" in *'"media_type":"image/png"'*) ;; *) echo "no image" >&2; exit 1;; esac
 echo '{"type":"system","subtype":"init"}'
+echo '{"type":"stream_event","event":{"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"a "}}}'
+echo '{"type":"stream_event","event":{"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"picture"}}}'
 echo '{"type":"result","is_error":false,"result":"a picture"}'
 "#,
         )
@@ -835,6 +1157,14 @@ echo '{"type":"result","is_error":false,"result":"a picture"}'
             bin: &bin,
             model: None,
         };
-        assert_eq!(chat(route, "Be brief.", &[ask]).await.unwrap(), "a picture");
+        let mut pieces = Vec::new();
+        let streamed = chat_stream(route, "Be brief.", &[ask], &mut |t| {
+            pieces.push(t.to_owned());
+            true
+        })
+        .await
+        .unwrap();
+        assert_eq!(streamed.text, "a picture");
+        assert_eq!(pieces, ["a ", "picture"]);
     }
 }

@@ -82,3 +82,18 @@
     background-position: 0 20px;
   }
 }
+
+/*
+ * The chat panel (Alt+C) floats at the right. On a wide window the page
+ * makes room for it, so a note stays readable beside the chat; on a narrow
+ * one it lies over the page.
+ */
+[data-main-panel] {
+  transition: margin-right var(--dur) ease;
+}
+
+@media (min-width: 1100px) {
+  html[data-chat-panel] [data-main-panel] {
+    margin-right: 456px;
+  }
+}

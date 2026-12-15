@@ -50,6 +50,7 @@ export function seedChats(now: number): Chat[] {
       title: "Why does Raft need a leader?",
       updatedAt: now - 3 * 3600,
       model: null,
+      note: null,
       turns: [
         { role: "user", text: "Why does Raft need a leader?", images: [] },
         {

@@ -132,6 +132,7 @@ pub fn router(server: Arc<Server>) -> Router {
         .route("/events", get(events))
         .route("/files", get(file))
         .route("/chat-image", get(chat_image))
+        .route("/chat-stream", post(chat_stream))
         .route("/export", get(export))
         .route(
             "/import",
@@ -504,22 +505,7 @@ async fn dispatch(core: &Core, command: &str, args: Value) -> Result<Value> {
         "chat_get" => to_json(core.chat_get(&parse::<ChatId>(args)?.id)?),
         "chat_delete" => to_json(core.chat_delete(&parse::<ChatId>(args)?.id)?),
         "chat_save_note" => to_json(core.chat_save_note(&parse::<ChatId>(args)?.id)?),
-        "chat_send" => {
-            #[derive(Deserialize)]
-            struct Send {
-                id: Option<String>,
-                text: String,
-                #[serde(default)]
-                images: Vec<String>,
-                #[serde(default)]
-                model: Option<String>,
-            }
-            let a: Send = parse(args)?;
-            to_json(
-                core.chat_send(a.id.as_deref(), &a.text, &a.images, a.model)
-                    .await?,
-            )
-        }
+        "chat_stop" => to_json(core.chat_stop(&parse::<ChatId>(args)?.id)),
         "video_lookup" => to_json(core.video_lookup(&parse::<Url>(args)?.url).await?),
         "video_note_create" => {
             let a: VideoNote = parse(args)?;
@@ -636,6 +622,33 @@ async fn file(State(server): State<Arc<Server>>, Query(query): Query<FileQuery>)
         }
         Err(_) => StatusCode::NOT_FOUND.into_response(),
     }
+}
+
+/// `POST /api/chat-stream`: asks something in a chat and streams what
+/// happens as server-sent events (see `ChatEvent`). The answer runs on its
+/// own task, so closing the page doesn't lose it: it still finishes and is
+/// saved; only `chat_stop` cuts it short.
+async fn chat_stream(
+    State(server): State<Arc<Server>>,
+    Json(send): Json<crate::chat::ChatSend>,
+) -> Sse<impl Stream<Item = std::result::Result<Event, Infallible>>> {
+    let (tx, rx) = tokio::sync::mpsc::unbounded_channel::<crate::chat::ChatEvent>();
+    let core = server.core.clone();
+    tokio::spawn(async move {
+        let report = move |event| {
+            // The page may be gone; the answer goes on and is saved anyway.
+            let _ = tx.send(event);
+        };
+        if let Err(error) = core.chat_stream(send, &report).await {
+            report(crate::chat::ChatEvent::Error { error });
+        }
+    });
+    let stream = tokio_stream::wrappers::UnboundedReceiverStream::new(rx).map(|event| {
+        Ok(Event::default()
+            .json_data(event)
+            .unwrap_or_else(|_| Event::default().data("{}")))
+    });
+    Sse::new(stream).keep_alive(KeepAlive::default())
 }
 
 #[derive(Deserialize)]

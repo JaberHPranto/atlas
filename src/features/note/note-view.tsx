@@ -1,12 +1,14 @@
+import { BubbleChatIcon } from "@hugeicons/core-free-icons";
 import { Link } from "@tanstack/react-router";
 import type { Editor as TiptapEditor } from "@tiptap/core";
 import { useEditorState } from "@tiptap/react";
 import { useEffect, useState } from "react";
 import { useUiPref } from "@/core/ui/prefs";
+import { requestChat } from "@/core/ui/requests";
 import { useNote, useSaveNote } from "@/core/vault/queries";
 import { useAutosave } from "@/core/vault/use-autosave";
 import { videoId } from "@/core/video/youtube";
-import { cx, Kbd, PencilLine, SaveIndicator } from "@/design";
+import { cx, IconButton, Kbd, PencilLine, SaveIndicator } from "@/design";
 import { AiMenu } from "./ai/ai-menu";
 import { ReviewBar } from "./ai/review-bar";
 import { useAiSession } from "./ai/use-ai-session";
@@ -207,14 +209,21 @@ export function NoteView({
       {zen ? null : (
         <header className="border-line flex h-16 shrink-0 items-center gap-2.5 border-b px-6 text-[13.5px]">
           {folderParts.map((part) => (
-            <span className="text-faint" key={part}>
+            <span className="text-faint shrink-0 whitespace-nowrap" key={part}>
               {part} <span className="px-1">/</span>
             </span>
           ))}
-          <span className="font-semibold">{summary.title}</span>
+          <span className="min-w-0 truncate font-semibold">
+            {summary.title}
+          </span>
           <span className="flex-1" />
           <SaveIndicator status={autosave.status} />
           <AiMenu selection={hasSelection} session={ai} />
+          <IconButton
+            icon={BubbleChatIcon}
+            label="Ask AI about this note (Alt C)"
+            onClick={() => requestChat()}
+          />
           {video && renderBoard ? (
             <SideSwitch onSide={showSide} side={side} />
           ) : null}

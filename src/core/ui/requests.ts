@@ -77,3 +77,22 @@ export function onScratchpadRequest(handler: () => void) {
   window.addEventListener(SCRATCHPAD, handler);
   return () => window.removeEventListener(SCRATCHPAD, handler);
 }
+
+const CHAT = "atlas:chat";
+
+export interface ChatRequest {
+  /** Text to quote in the message box (a selection from a note). */
+  quote?: string;
+}
+
+/** Opens the chat panel, optionally quoting some text into the message box. */
+export function requestChat(request: ChatRequest = {}) {
+  window.dispatchEvent(new CustomEvent<ChatRequest>(CHAT, { detail: request }));
+}
+
+export function onChatRequest(handler: (request: ChatRequest) => void) {
+  const listener = (event: Event) =>
+    handler((event as CustomEvent<ChatRequest>).detail ?? {});
+  window.addEventListener(CHAT, listener);
+  return () => window.removeEventListener(CHAT, listener);
+}

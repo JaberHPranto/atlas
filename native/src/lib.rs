@@ -49,6 +49,8 @@ mod bindings {
             .register::<chat::Chat>()
             .register::<chat::ChatSummary>()
             .register::<chat::ChatModel>()
+            .register::<chat::ChatSend>()
+            .register::<chat::ChatEvent>()
             .register::<secrets::SecretPlace>()
             .register::<archive::ImportReport>()
             .register::<sync::SyncSettings>()

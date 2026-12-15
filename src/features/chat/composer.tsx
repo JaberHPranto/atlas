@@ -2,6 +2,7 @@ import {
   ArrowUp02Icon,
   Attachment01Icon,
   Cancel01Icon,
+  StopIcon,
 } from "@hugeicons/core-free-icons";
 import type { ReactNode } from "react";
 import { useEffect, useRef, useState } from "react";
@@ -19,6 +20,8 @@ interface ComposerProps {
   onChange: (text: string) => void;
   onRemovePicture: (index: number) => void;
   onSend: () => void;
+  /** Cuts the answer that is streaming short. */
+  onStop: () => void;
   pictures: string[];
   value: string;
 }
@@ -73,12 +76,10 @@ export function Composer(props: ComposerProps) {
   const fileInput = useRef<HTMLInputElement>(null);
   const [dragging, setDragging] = useState(false);
 
-  // Ready to type again once an answer is in.
+  // Ready to type the next question as soon as one is sent.
   useEffect(() => {
-    if (!busy) {
-      ref.current?.focus();
-    }
-  }, [busy]);
+    ref.current?.focus();
+  }, []);
 
   const hasContent = value.trim().length > 0 || pictures.length > 0;
   const canSend = !(busy || disabled || blocked) && hasContent;
@@ -166,23 +167,35 @@ export function Composer(props: ComposerProps) {
                 props.onAddFiles(files);
               }
             }}
-            placeholder="Ask anything, or paste a picture to ask about it"
+            placeholder="Ask anything, or paste a picture"
             ref={ref}
             rows={1}
             value={value}
           />
-          <button
-            aria-label="Send"
-            className={cx(
-              "grid size-9 shrink-0 place-items-center rounded-full transition-opacity duration-(--dur)",
-              canSend ? "bg-aqua text-ink" : "bg-hover text-faint"
-            )}
-            disabled={!canSend}
-            title={blocked ?? "Send (Enter)"}
-            type="submit"
-          >
-            <Icon icon={ArrowUp02Icon} size={17} />
-          </button>
+          {busy ? (
+            <button
+              aria-label="Stop"
+              className="bg-text text-ink grid size-9 shrink-0 place-items-center rounded-full"
+              onClick={props.onStop}
+              title="Stop the answer here"
+              type="button"
+            >
+              <Icon icon={StopIcon} size={15} />
+            </button>
+          ) : (
+            <button
+              aria-label="Send"
+              className={cx(
+                "grid size-9 shrink-0 place-items-center rounded-full transition-opacity duration-(--dur)",
+                canSend ? "bg-aqua text-ink" : "bg-hover text-faint"
+              )}
+              disabled={!canSend}
+              title={blocked ?? "Send (Enter)"}
+              type="submit"
+            >
+              <Icon icon={ArrowUp02Icon} size={17} />
+            </button>
+          )}
         </div>
       </form>
       <div className="mt-1.5 flex items-center gap-3">

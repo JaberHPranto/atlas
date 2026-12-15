@@ -72,7 +72,8 @@ and decisions live in the SRS doc; this file tracks build order.
 
 - [x] Plain AI chat (no notes sent): a Chat page with past chats, Markdown answers, copy,
       save a chat as a note in `Chats/`; a model picker per chat, and pictures (attach, paste,
-      drop)
+      drop); streamed answers with Stop; a chat panel beside any note (Alt+C) that can send the
+      note along, and Ask on a selection
 - [ ] Local embeddings (fastembed) + sqlite-vec; chat with notes with citations
 - [ ] Chrome extension: clip a page or a selection into the vault
 

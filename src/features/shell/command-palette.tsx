@@ -27,6 +27,7 @@ import {
   useUiPref,
 } from "@/core/ui/prefs";
 import {
+  requestChat,
   requestNewEntry,
   requestScratchpad,
   requestStudyVideo,
@@ -129,6 +130,14 @@ export function CommandPalette({ open, onClose }: CommandPaletteProps) {
         setZen(false);
         navigate({ to: "/chat" });
       },
+    },
+    {
+      id: "chat-panel",
+      title: "Ask AI beside this page",
+      icon: BubbleChatIcon,
+      hint: "Alt C",
+      keywords: ["chat", "panel", "ask", "ai", "explain", "note", "side"],
+      run: () => requestChat(),
     },
     {
       id: "scratchpad",

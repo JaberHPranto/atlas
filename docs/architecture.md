@@ -157,16 +157,33 @@ read-only while the model works and while a review is open, and an outside chang
 note ends the review. A summary is proposed as a `> **Summary:**` quote at the top, a
 diagram as a ` ```mermaid ` block after the note.
 
-**Chat** (`native/src/chat.rs`, `src/features/chat/`) is a plain conversation with the
-model, with no notes sent along. Each chat is a JSON file in the data folder
-(`<data>/chats/<id>.json`), outside the vault, so chats aren't notes, aren't searched and
-don't sync; ids are made in Rust and checked before they touch a path. `chat_send` adds the
-message, sends the newest turns that fit (about 200 kB) and saves only once the model has
-answered, so a failed send changes nothing. OpenRouter gets the turns as messages; Claude
-Code keeps no session, so it reads the conversation as one transcript on stdin. "Save as
-note" copies a chat into `Chats/` in the vault (questions as quotes, answers as they came).
-Answers render with `MarkdownView` from `@/design`: a read-only TipTap with the note
-typography, where raw HTML can't survive the schema. Answers arrive whole, not streamed.
+**Chat** (`native/src/chat.rs`, `src/features/chat/`) is a conversation with the model.
+Each chat is a JSON file in the data folder (`<data>/chats/<id>.json`), outside the vault,
+so chats aren't notes, aren't searched and don't sync; ids are made in Rust and checked
+before they touch a path. "Save as note" copies a chat into `Chats/` in the vault (questions
+as quotes, answers as they came). Answers render with `MarkdownView` from `@/design`: a
+read-only TipTap with the note typography, updated in place, where raw HTML can't survive
+the schema.
+
+Answers **stream**. `POST /api/chat-stream` takes a `ChatSend` and answers with server-sent
+`ChatEvent`s: `start` (the chat id), `delta` pieces, then `done` with the saved chat,
+`stopped` or `error`. The send runs on its own task, so closing the page doesn't lose the
+answer: it finishes and is saved. `chat_stop` sets the chat's stop flag; what came so far is
+kept (nothing is saved if nothing came). One answer runs per chat at a time. Claude Code
+runs with `--output-format stream-json --verbose --include-partial-messages` and Atlas reads
+its `text_delta` events (the final `result` line is the answer of record); OpenRouter gets
+`"stream": true` and Atlas reads its `data:` lines, whole lines only, since a chunk can end
+inside a character. Only the newest turns that fit (about 200 kB of text) go along. In the
+UI, `src/core/chat/live.ts` keeps sends in flight outside React, so the chat page and the
+panel show the same answer and it keeps arriving while you look elsewhere; pieces are drawn
+every 60 ms.
+
+The **chat panel** (`ChatPanel`, mounted at the app root) slides in on any page with Alt+C,
+the chat button on a note, the palette, or **Ask** on a selection, which quotes the selected
+text (links keep their text). On a note it offers the note as context: a chip above the box
+that can be taken off. The note's path goes with the send and Rust reads it fresh from the
+vault (through the usual path checks) into the instructions, up to 100,000 characters; the
+chat remembers it. On a wide window the page makes room for the panel.
 
 A chat's **model** is picked under the message box: Claude Code's aliases (`opus`, `sonnet`,
 `haiku`) or any OpenRouter model, searchable, with the ones that take pictures marked (from

@@ -73,7 +73,33 @@ export type Chat = { id: string; title: string;
 /**
  * Seconds since the Unix epoch.
  */
-updatedAt: number; model?: ChatModel | null; turns: ChatTurn[] }
+updatedAt: number; model?: ChatModel | null; 
+/**
+ * The note the last question was about, if any.
+ */
+note?: ChatNote | null; turns: ChatTurn[] }
+
+/**
+ * What a send reports while it runs, in order: `start`, any number of
+ * `delta`, then one of `done`, `stopped` or `error`.
+ */
+export type ChatEvent = 
+/**
+ * The question is on its way, in chat `id` (new or not).
+ */
+{ type: "start"; id: string; title: string } | 
+/**
+ * The next piece of the answer.
+ */
+{ type: "delta"; text: string } | 
+/**
+ * The answer is in and saved; the whole chat.
+ */
+{ type: "done"; chat: Chat } | 
+/**
+ * Stopped before any answer came; nothing was saved.
+ */
+{ type: "stopped" } | { type: "error"; error: AppError }
 
 /**
  * The model a chat last used, with its provider (a Claude alias means
@@ -82,9 +108,35 @@ updatedAt: number; model?: ChatModel | null; turns: ChatTurn[] }
 export type ChatModel = { provider: AiProvider; id: string }
 
 /**
+ * The note a chat is about: it goes along as context with each question.
+ */
+export type ChatNote = { path: string; title: string }
+
+/**
  * Who said a turn of a chat.
  */
 export type ChatRole = "user" | "assistant"
+
+/**
+ * What the UI sends to ask something.
+ */
+export type ChatSend = { 
+/**
+ * The chat to continue; `None` starts one.
+ */
+id: string | null; text: string; 
+/**
+ * Pictures as base64 or data URLs.
+ */
+images: string[]; 
+/**
+ * The model to answer; `None` is the one in settings.
+ */
+model: string | null; 
+/**
+ * A note (vault path) to send along as context.
+ */
+note: string | null }
 
 /**
  * One chat in the list.

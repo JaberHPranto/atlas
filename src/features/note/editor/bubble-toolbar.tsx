@@ -1,4 +1,5 @@
 import {
+  BubbleChatIcon,
   CodeIcon,
   HighlighterIcon,
   Link01Icon,
@@ -9,10 +10,12 @@ import {
 } from "@hugeicons/core-free-icons";
 import type { IconSvgElement } from "@hugeicons/react";
 import type { Editor } from "@tiptap/core";
+import { getTextBetween, getTextSerializersFromSchema } from "@tiptap/core";
 import { NodeSelection } from "@tiptap/pm/state";
 import { useEditorState } from "@tiptap/react";
 import { BubbleMenu } from "@tiptap/react/menus";
 import { useEffect, useState } from "react";
+import { requestChat } from "@/core/ui/requests";
 import { cx, Icon } from "@/design";
 import { cleanNote, HIGHLIGHT_TONES } from "./extensions/highlight";
 import { normalizeLink } from "./link";
@@ -338,6 +341,32 @@ export function BubbleToolbar({ editor }: { editor: Editor }) {
               label="Highlight (Ctrl+Shift+H)"
               onClick={() => setPicking(true)}
             />
+            <span className="bg-line-strong mx-1 h-5 w-px" />
+            <button
+              className="text-muted hover:bg-hover hover:text-text flex h-8 items-center gap-1.5 rounded-lg px-2 text-xs font-semibold"
+              onClick={() => {
+                const { from, to } = editor.state.selection;
+                requestChat({
+                  // TipTap's reader, so links and other chips keep their text.
+                  quote: getTextBetween(
+                    editor.state.doc,
+                    { from, to },
+                    {
+                      blockSeparator: "\n",
+                      textSerializers: getTextSerializersFromSchema(
+                        editor.schema
+                      ),
+                    }
+                  ),
+                });
+              }}
+              onMouseDown={(e) => e.preventDefault()}
+              title="Ask AI about this (Alt C opens the chat)"
+              type="button"
+            >
+              <Icon icon={BubbleChatIcon} size={15} />
+              Ask
+            </button>
             <Tool
               active={state.link}
               icon={Link01Icon}

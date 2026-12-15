@@ -30,31 +30,39 @@ export function Question({ text, images }: { text: string; images: string[] }) {
   );
 }
 
-/** The model's answer: Markdown across the column, with a copy button. */
-export function Answer({ text }: { text: string }) {
+/** The model's answer: Markdown across the column, with a copy button once it's in. */
+export function Answer({
+  text,
+  streaming = false,
+}: {
+  text: string;
+  streaming?: boolean;
+}) {
   const [copied, setCopied] = useState(false);
   return (
     <div className="group">
       <MarkdownView markdown={text} />
-      <div className="mt-1.5 flex h-7 items-center opacity-0 transition-opacity duration-(--dur) group-hover:opacity-100 focus-within:opacity-100">
-        <button
-          aria-label={copied ? "Copied" : "Copy answer"}
-          className="text-faint hover:bg-hover hover:text-text flex h-7 items-center gap-1.5 rounded-lg px-2 text-xs font-medium"
-          onClick={() => {
-            navigator.clipboard.writeText(text).then(
-              () => {
-                setCopied(true);
-                setTimeout(() => setCopied(false), 1500);
-              },
-              () => undefined
-            );
-          }}
-          type="button"
-        >
-          <Icon icon={copied ? Tick02Icon : Copy01Icon} size={14} />
-          {copied ? "Copied" : "Copy"}
-        </button>
-      </div>
+      {streaming ? null : (
+        <div className="mt-1.5 flex h-7 items-center opacity-0 transition-opacity duration-(--dur) group-hover:opacity-100 focus-within:opacity-100">
+          <button
+            aria-label={copied ? "Copied" : "Copy answer"}
+            className="text-faint hover:bg-hover hover:text-text flex h-7 items-center gap-1.5 rounded-lg px-2 text-xs font-medium"
+            onClick={() => {
+              navigator.clipboard.writeText(text).then(
+                () => {
+                  setCopied(true);
+                  setTimeout(() => setCopied(false), 1500);
+                },
+                () => undefined
+              );
+            }}
+            type="button"
+          >
+            <Icon icon={copied ? Tick02Icon : Copy01Icon} size={14} />
+            {copied ? "Copied" : "Copy"}
+          </button>
+        </div>
+      )}
     </div>
   );
 }

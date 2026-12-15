@@ -6,6 +6,8 @@ import type {
   Backlink,
   Capture,
   Chat,
+  ChatEvent,
+  ChatSend,
   ChatSummary,
   ImportReport,
   Note,
@@ -34,8 +36,11 @@ export type {
   Backlink,
   Capture,
   Chat,
+  ChatEvent,
   ChatModel,
+  ChatNote,
   ChatRole,
+  ChatSend,
   ChatSummary,
   ChatTurn,
   Frontmatter,
@@ -95,17 +100,19 @@ export interface VaultApi {
   chatList: () => Promise<ChatSummary[]>;
   /** Copies a chat into the vault as a note in `Chats/`. */
   chatSaveNote: (id: string) => Promise<NoteSummary>;
+  /** Stops chat `id`'s answer where it is; false if none was running. */
+  chatStop: (id: string) => Promise<boolean>;
   /**
-   * Sends a message in chat `id` (null starts a new chat), with pictures as
-   * base64 or data URLs, answered by `model` (null: the one in settings).
-   * Resolves to the chat with the answer. A failed send changes nothing.
+   * Asks something in a chat and calls `onEvent` as it goes: `start`, the
+   * answer in `delta` pieces, then `done`, `stopped` or `error`. Resolves
+   * when the stream ends. Aborting `signal` only stops listening; the
+   * answer still finishes and is saved (use `chatStop` to cut it short).
    */
-  chatSend: (
-    id: string | null,
-    text: string,
-    images: string[],
-    model: string | null
-  ) => Promise<Chat>;
+  chatStream: (
+    send: ChatSend,
+    onEvent: (event: ChatEvent) => void,
+    signal?: AbortSignal
+  ) => Promise<void>;
   create: (
     folder: string,
     title: string,

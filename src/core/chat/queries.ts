@@ -1,6 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { vault } from "@/core/platform";
-import type { Chat } from "@/core/platform/types";
 import { vaultKeys } from "@/core/vault/queries";
 
 export const chatKeys = {
@@ -20,31 +19,6 @@ export const useChat = (id: string | null) =>
     queryFn: () => vault.chatGet(id ?? ""),
     enabled: id !== null,
   });
-
-export interface ChatSendInput {
-  id: string | null;
-  /** Data URLs of the attached pictures. */
-  images: string[];
-  /** The model to answer; null for the one in settings. */
-  model: string | null;
-  text: string;
-}
-
-/**
- * Sends a message (in a new chat when `id` is null). The answer comes back
- * with the whole chat, which replaces the cached one.
- */
-export const useSendChat = () => {
-  const client = useQueryClient();
-  return useMutation({
-    mutationFn: ({ id, text, images, model }: ChatSendInput) =>
-      vault.chatSend(id, text, images, model),
-    onSuccess: (chat: Chat) => {
-      client.setQueryData(chatKeys.chat(chat.id), chat);
-      client.invalidateQueries({ queryKey: chatKeys.list() });
-    },
-  });
-};
 
 export const useDeleteChat = () => {
   const client = useQueryClient();

@@ -99,6 +99,7 @@ export function AppShell() {
           "relative flex min-w-0 flex-1 flex-col overflow-hidden",
           zen ? "m-0 rounded-none border-0" : "m-2 ml-0"
         )}
+        data-main-panel
         data-zen={zen || undefined}
       >
         {zen ? (
