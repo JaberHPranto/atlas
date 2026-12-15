@@ -48,6 +48,7 @@ mod bindings {
             .register::<ai::NoteAction>()
             .register::<chat::Chat>()
             .register::<chat::ChatSummary>()
+            .register::<chat::ChatModel>()
             .register::<secrets::SecretPlace>()
             .register::<archive::ImportReport>()
             .register::<sync::SyncSettings>()

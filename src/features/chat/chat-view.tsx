@@ -1,7 +1,6 @@
 import { Delete02Icon, NoteAddIcon } from "@hugeicons/core-free-icons";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
-import { useAiStatus } from "@/core/ai/queries";
 import {
   useChat,
   useDeleteChat,
@@ -9,11 +8,15 @@ import {
   useSendChat,
 } from "@/core/chat/queries";
 import type { ChatTurn } from "@/core/platform";
+import { vault } from "@/core/platform";
 import type { Tone } from "@/design";
 import { Button, ConfirmDialog, IconButton, IndexCard } from "@/design";
 import { ChatList } from "./chat-list";
 import { Composer } from "./composer";
-import { Message, Thinking } from "./message";
+import { Answer, Question, Thinking } from "./message";
+import { ModelPicker } from "./model-picker";
+import { useChatModel } from "./use-chat-model";
+import { usePictures } from "./use-pictures";
 
 const STARTERS: { tone: Tone; text: string }[] = [
   { tone: "aqua", text: "Explain consistent hashing like I'm new to it" },
@@ -146,35 +149,95 @@ function useStickToBottom(count: number) {
   return end;
 }
 
+interface Row {
+  images: string[];
+  role: ChatTurn["role"];
+  text: string;
+}
+
+/** The turns as rows to draw, pictures as loadable sources. */
+function rowsOf(chatId: string | null, turns: ChatTurn[]): Row[] {
+  return turns.map((turn) => ({
+    role: turn.role,
+    text: turn.text,
+    images: chatId
+      ? (turn.images ?? []).map((name) => vault.chatImageUrl(chatId, name))
+      : [],
+  }));
+}
+
+/** The conversation: welcome for a new chat, then the turns and the dots. */
+function Conversation({
+  error,
+  isNew,
+  onPick,
+  pending,
+  rows,
+}: {
+  error: Error | null;
+  isNew: boolean;
+  onPick: (text: string) => void;
+  pending: boolean;
+  rows: Row[];
+}) {
+  const end = useStickToBottom(rows.length);
+  return (
+    <div className="min-h-0 flex-1 overflow-y-auto px-10 pt-8 pb-6">
+      <div className="mx-auto flex max-w-[760px] flex-col gap-6">
+        {isNew && rows.length === 0 ? <Welcome onPick={onPick} /> : null}
+        {error ? (
+          <p className="text-coral text-sm" role="alert">
+            {error.message}
+          </p>
+        ) : null}
+        {rows.map((row, i) =>
+          row.role === "user" ? (
+            // Turns are only ever added at the end, so the index is stable.
+            // biome-ignore lint/suspicious/noArrayIndexKey: append-only list
+            <Question images={row.images} key={i} text={row.text} />
+          ) : (
+            // biome-ignore lint/suspicious/noArrayIndexKey: append-only list
+            <Answer key={i} text={row.text} />
+          )
+        )}
+        {pending ? <Thinking /> : null}
+        <div ref={end} />
+      </div>
+    </div>
+  );
+}
+
 /**
  * A plain AI chat for asking and explaining things. `id` null is a new chat;
  * its first answer gives it an id and a place in the list.
  */
 export function ChatView({ id }: { id: string | null }) {
   const navigate = useNavigate();
-  const status = useAiStatus();
   const chat = useChat(id);
   const send = useSendChat();
+  const model = useChatModel(id, chat.data);
+  const tray = usePictures();
   const [draft, setDraft] = useState("");
   // The question on its way, shown until the answer replaces the chat.
-  const [asking, setAsking] = useState<string | null>(null);
+  const [asking, setAsking] = useState<Row | null>(null);
 
-  const turns: ChatTurn[] = chat.data?.turns ?? [];
-  const shown: ChatTurn[] = asking
-    ? [...turns, { role: "user", text: asking }]
-    : turns;
-  const end = useStickToBottom(shown.length);
-  const ready = status.data?.ready ?? true;
+  const rows = rowsOf(id, chat.data?.turns ?? []);
+  const shown = asking ? [...rows, asking] : rows;
+  const blocked =
+    tray.pictures.length > 0 && !model.takesPictures
+      ? "This model doesn't take pictures; pick one marked with the picture icon"
+      : null;
 
   const submit = (text: string) => {
     const message = text.trim();
-    if (!message || send.isPending) {
+    if ((!message && tray.pictures.length === 0) || send.isPending) {
       return;
     }
-    setAsking(message);
+    const images = tray.take();
+    setAsking({ role: "user", text: message, images });
     setDraft("");
     send.mutate(
-      { id, text: message },
+      { id, text: message, images, model: model.value },
       {
         onSuccess: (answered) => {
           setAsking(null);
@@ -190,55 +253,58 @@ export function ChatView({ id }: { id: string | null }) {
         onError: () => {
           setAsking(null);
           setDraft(message);
+          tray.restore(images);
         },
       }
     );
   };
 
   const title = chat.data?.title ?? (id ? "" : "New chat");
+  const error = tray.error ?? (send.isPending ? null : send.error?.message);
 
   return (
     <div className="flex h-full">
       <ChatList activeId={id} />
       <div className="flex min-w-0 flex-1 flex-col">
         <Header id={id} title={title} />
-        <div className="min-h-0 flex-1 overflow-y-auto px-10 pt-8 pb-6">
-          <div className="mx-auto flex max-w-[760px] flex-col gap-6">
-            {id === null && shown.length === 0 ? (
-              <Welcome onPick={submit} />
-            ) : null}
-            {chat.error ? (
-              <p className="text-coral text-sm" role="alert">
-                {chat.error.message}
-              </p>
-            ) : null}
-            {shown.map((turn, i) => (
-              // Turns are only ever added at the end, so the index is stable.
-              // biome-ignore lint/suspicious/noArrayIndexKey: append-only list
-              <Message key={i} turn={turn} />
-            ))}
-            {send.isPending ? <Thinking /> : null}
-            <div ref={end} />
-          </div>
-        </div>
-        <div className="shrink-0 px-10 pb-6">
+        <Conversation
+          error={chat.error}
+          isNew={id === null}
+          onPick={submit}
+          pending={send.isPending}
+          rows={shown}
+        />
+        <div className="shrink-0 px-10 pb-5">
           <div className="mx-auto max-w-[760px]">
-            {ready ? null : <NotReady />}
-            {send.error && !send.isPending ? (
+            {model.ready ? null : <NotReady />}
+            {error ? (
               <p className="text-coral mb-2 text-xs" role="alert">
-                {send.error.message}
+                {error}
               </p>
             ) : null}
             <Composer
+              below={
+                <ModelPicker
+                  loading={model.loading}
+                  models={model.models}
+                  onChange={model.pick}
+                  provider={model.provider}
+                  settingsModel={model.settingsModel}
+                  value={model.value}
+                />
+              }
+              blocked={blocked}
               busy={send.isPending}
-              disabled={!ready}
+              disabled={!model.ready}
+              onAddFiles={(files) => {
+                tray.add(files).catch(() => undefined);
+              }}
               onChange={setDraft}
+              onRemovePicture={tray.remove}
               onSend={() => submit(draft)}
+              pictures={tray.pictures}
               value={draft}
             />
-            <p className="text-faint mt-2 text-center text-[11px]">
-              Enter to send, Shift+Enter for a new line
-            </p>
           </div>
         </div>
       </div>

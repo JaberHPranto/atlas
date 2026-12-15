@@ -168,6 +168,22 @@ note" copies a chat into `Chats/` in the vault (questions as quotes, answers as 
 Answers render with `MarkdownView` from `@/design`: a read-only TipTap with the note
 typography, where raw HTML can't survive the schema. Answers arrive whole, not streamed.
 
+A chat's **model** is picked under the message box: Claude Code's aliases (`opus`, `sonnet`,
+`haiku`) or any OpenRouter model, searchable, with the ones that take pictures marked (from
+OpenRouter's `input_modalities`). The choice goes with each send, is checked as a plain id,
+and the chat remembers it with its provider; "from Settings" means the setting's model.
+
+**Pictures** (up to four a message, 5 MB each) come from the clip button, a paste or a drop.
+The browser scales anything over 2048 px (`src/core/chat/pictures.ts`); Rust decodes them and
+accepts only PNG, JPEG, GIF or WebP by their first bytes, never by name or claimed type. They
+are saved, after the answer, as `<data>/chats/<id>/<turn>-<n>.<ext>` and served by
+`GET /api/chat-image?chat=&name=` (both parts checked against the names Atlas makes, behind
+the session cookie). Later questions re-send earlier pictures while they fit a 20 MB budget.
+OpenRouter gets them as `image_url` data URLs. For Claude Code a chat with pictures switches
+to `--input-format stream-json --output-format stream-json --verbose`: the conversation goes
+as one user message of text and image blocks, and the answer is the `result` line. "Save as
+note" copies the pictures into the note's attachments.
+
 The OpenRouter key lives in the OS keychain (`native/src/secrets.rs`: Secret Service on
 Linux, Credential Manager on Windows). Where no keychain runs, it goes to a 0600 file under
 the data folder and Settings says so (`ATLAS_SECRET_STORE=file` forces this). The key is

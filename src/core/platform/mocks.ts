@@ -149,9 +149,14 @@ function checkedName(name: string): string {
 }
 
 const MOCK_MODELS: AiModel[] = [
-  { id: "anthropic/claude-sonnet-4.5", name: "Anthropic: Claude Sonnet 4.5" },
-  { id: "google/gemini-2.5-pro", name: "Google: Gemini 2.5 Pro" },
-  { id: "openai/gpt-5", name: "OpenAI: GPT-5" },
+  {
+    id: "anthropic/claude-sonnet-4.5",
+    name: "Anthropic: Claude Sonnet 4.5",
+    vision: true,
+  },
+  { id: "deepseek/deepseek-chat", name: "DeepSeek: V3", vision: false },
+  { id: "google/gemini-2.5-pro", name: "Google: Gemini 2.5 Pro", vision: true },
+  { id: "openai/gpt-5", name: "OpenAI: GPT-5", vision: true },
 ];
 
 /** Stand-in answers for the AI note actions, enough to exercise the review. */
@@ -198,6 +203,7 @@ export function createMockVault(): VaultApi {
   const chats = new Map<string, Chat>(
     seedChats(nowSecs()).map((c) => [c.id, c])
   );
+  const chatImages = new Map<string, string>();
   const getChat = (id: string): Chat =>
     chats.get(id) ?? fail("notFound", `chat ${id}`);
 
@@ -773,10 +779,13 @@ export function createMockVault(): VaultApi {
         chats.delete(id);
         return null;
       }),
-    chatSend: (id, text) =>
+    chatSend: (id, text, images, model) =>
       new Promise((resolve) => setTimeout(resolve, 700)).then(() => {
         const message =
-          text.trim() || fail("invalidNote", "type a message first");
+          text.trim() ||
+          (images.length > 0
+            ? ""
+            : fail("invalidNote", "type a message first"));
         if (!aiStatus().ready) {
           fail("invalidNote", "the AI provider isn't set up yet");
         }
@@ -786,16 +795,36 @@ export function createMockVault(): VaultApi {
               id: `${Date.now().toString(16)}-${Math.random().toString(16).slice(2, 10)}`,
               title: mockTitle(message),
               updatedAt: nowSecs(),
+              model: null,
               turns: [],
             };
+        const index = chat.turns.length;
+        const names = images.map((data, i) => {
+          const name = `${index}-${i}.png`;
+          chatImages.set(`${chat.id}/${name}`, data);
+          return name;
+        });
+        const { settings } = aiStatus();
+        const { provider } = settings;
+        const used =
+          model ??
+          (provider === "openRouter"
+            ? settings.openrouterModel
+            : settings.claudeModel);
+        chat.model = used ? { provider, id: used } : null;
         chat.turns.push(
-          { role: "user", text: message },
-          { role: "assistant", text: mockAnswer(message) }
+          { role: "user", text: message, images: names },
+          {
+            role: "assistant",
+            text: mockAnswer(`${message} (${used ?? "default model"})`),
+            images: [],
+          }
         );
         chat.updatedAt = nowSecs();
         chats.set(chat.id, chat);
         return structuredClone(chat);
       }),
+    chatImageUrl: (chat, name) => chatImages.get(`${chat}/${name}`) ?? "",
     chatSaveNote: (id) =>
       later(() => {
         const chat = getChat(id);

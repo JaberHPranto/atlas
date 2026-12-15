@@ -49,11 +49,13 @@ export function seedChats(now: number): Chat[] {
       id: "18c0ffee-0001",
       title: "Why does Raft need a leader?",
       updatedAt: now - 3 * 3600,
+      model: null,
       turns: [
-        { role: "user", text: "Why does Raft need a leader?" },
+        { role: "user", text: "Why does Raft need a leader?", images: [] },
         {
           role: "assistant",
           text: "Short answer: a single leader makes agreeing on the **order** of log entries simple.\n\n- Clients send writes to the leader.\n- The leader appends, replicates, and commits once a majority has the entry.\n- If it fails, followers time out and elect a new one.",
+          images: [],
         },
       ],
     },

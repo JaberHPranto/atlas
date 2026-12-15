@@ -96,7 +96,10 @@ export const httpVault: VaultApi = {
   chatGet: (id) => call("chat_get", { id }),
   chatList: () => call("chat_list"),
   chatSaveNote: (id) => call("chat_save_note", { id }),
-  chatSend: (id, text) => call("chat_send", { id, text }),
+  chatSend: (id, text, images, model) =>
+    call("chat_send", { id, text, images, model }),
+  chatImageUrl: (chat, name) =>
+    `/api/chat-image?chat=${encodeURIComponent(chat)}&name=${encodeURIComponent(name)}`,
   info: () => call("vault_info"),
   tree: () => call("vault_tree"),
   read: (path) => call("note_read", { path }),

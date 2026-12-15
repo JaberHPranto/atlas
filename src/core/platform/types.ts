@@ -34,6 +34,7 @@ export type {
   Backlink,
   Capture,
   Chat,
+  ChatModel,
   ChatRole,
   ChatSummary,
   ChatTurn,
@@ -88,15 +89,23 @@ export interface VaultApi {
   chatDelete: (id: string) => Promise<null>;
   /** One AI chat with all its messages. */
   chatGet: (id: string) => Promise<Chat>;
+  /** Where to load picture `name` of chat `chat` from (an `<img>` src). */
+  chatImageUrl: (chat: string, name: string) => string;
   /** Every AI chat, newest first. */
   chatList: () => Promise<ChatSummary[]>;
   /** Copies a chat into the vault as a note in `Chats/`. */
   chatSaveNote: (id: string) => Promise<NoteSummary>;
   /**
-   * Sends a message in chat `id` (null starts a new chat) and resolves to the
-   * chat with the answer. A failed send changes nothing.
+   * Sends a message in chat `id` (null starts a new chat), with pictures as
+   * base64 or data URLs, answered by `model` (null: the one in settings).
+   * Resolves to the chat with the answer. A failed send changes nothing.
    */
-  chatSend: (id: string | null, text: string) => Promise<Chat>;
+  chatSend: (
+    id: string | null,
+    text: string,
+    images: string[],
+    model: string | null
+  ) => Promise<Chat>;
   create: (
     folder: string,
     title: string,

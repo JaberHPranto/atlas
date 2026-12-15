@@ -71,7 +71,8 @@ and decisions live in the SRS doc; this file tracks build order.
 ## M6 · Ask Atlas and the web clipper (R14, R15)
 
 - [x] Plain AI chat (no notes sent): a Chat page with past chats, Markdown answers, copy,
-      save a chat as a note in `Chats/`
+      save a chat as a note in `Chats/`; a model picker per chat, and pictures (attach, paste,
+      drop)
 - [ ] Local embeddings (fastembed) + sqlite-vec; chat with notes with citations
 - [ ] Chrome extension: clip a page or a selection into the vault
 

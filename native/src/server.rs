@@ -131,6 +131,7 @@ pub fn router(server: Arc<Server>) -> Router {
     let api = Router::new()
         .route("/events", get(events))
         .route("/files", get(file))
+        .route("/chat-image", get(chat_image))
         .route("/export", get(export))
         .route(
             "/import",
@@ -508,9 +509,16 @@ async fn dispatch(core: &Core, command: &str, args: Value) -> Result<Value> {
             struct Send {
                 id: Option<String>,
                 text: String,
+                #[serde(default)]
+                images: Vec<String>,
+                #[serde(default)]
+                model: Option<String>,
             }
             let a: Send = parse(args)?;
-            to_json(core.chat_send(a.id.as_deref(), &a.text).await?)
+            to_json(
+                core.chat_send(a.id.as_deref(), &a.text, &a.images, a.model)
+                    .await?,
+            )
         }
         "video_lookup" => to_json(core.video_lookup(&parse::<Url>(args)?.url).await?),
         "video_note_create" => {
@@ -619,6 +627,36 @@ async fn file(State(server): State<Arc<Server>>, Query(query): Query<FileQuery>)
                 [
                     (header::CONTENT_TYPE, mime.essence_str().to_owned()),
                     (header::CACHE_CONTROL, "no-cache".to_owned()),
+                    (header::X_CONTENT_TYPE_OPTIONS, "nosniff".to_owned()),
+                    (header::CONTENT_SECURITY_POLICY, FILE_CSP.to_owned()),
+                ],
+                bytes,
+            )
+                .into_response()
+        }
+        Err(_) => StatusCode::NOT_FOUND.into_response(),
+    }
+}
+
+#[derive(Deserialize)]
+struct ChatImageQuery {
+    chat: String,
+    name: String,
+}
+
+/// `GET /api/chat-image?chat=<id>&name=<file>`: a picture sent in a chat.
+/// Both parts are checked against the names Atlas makes.
+async fn chat_image(
+    State(server): State<Arc<Server>>,
+    Query(query): Query<ChatImageQuery>,
+) -> Response {
+    match server.core.chat_image(&query.chat, &query.name) {
+        Ok(bytes) => {
+            let mime = mime_guess::from_path(&query.name).first_or_octet_stream();
+            (
+                [
+                    (header::CONTENT_TYPE, mime.essence_str().to_owned()),
+                    (header::CACHE_CONTROL, "private, max-age=86400".to_owned()),
                     (header::X_CONTENT_TYPE_OPTIONS, "nosniff".to_owned()),
                     (header::CONTENT_SECURITY_POLICY, FILE_CSP.to_owned()),
                 ],

@@ -3,7 +3,11 @@
 /**
  * One model OpenRouter offers.
  */
-export type AiModel = { id: string; name: string }
+export type AiModel = { id: string; name: string; 
+/**
+ * Whether it takes pictures as well as text.
+ */
+vision: boolean }
 
 export type AiProvider = "claudeCode" | "openRouter"
 
@@ -69,7 +73,13 @@ export type Chat = { id: string; title: string;
 /**
  * Seconds since the Unix epoch.
  */
-updatedAt: number; turns: ChatTurn[] }
+updatedAt: number; model?: ChatModel | null; turns: ChatTurn[] }
+
+/**
+ * The model a chat last used, with its provider (a Claude alias means
+ * nothing to OpenRouter, so the pair is kept together).
+ */
+export type ChatModel = { provider: AiProvider; id: string }
 
 /**
  * Who said a turn of a chat.
@@ -82,9 +92,13 @@ export type ChatRole = "user" | "assistant"
 export type ChatSummary = { id: string; title: string; updatedAt: number }
 
 /**
- * One message of a chat.
+ * One message of a chat, as stored.
  */
-export type ChatTurn = { role: ChatRole; text: string }
+export type ChatTurn = { role: ChatRole; text: string; 
+/**
+ * Pictures sent with the message: file names in the chat's folder.
+ */
+images?: string[] }
 
 export type Frontmatter = { 
 /**

@@ -56,7 +56,7 @@ impl AiSettings {
     }
 }
 
-fn checked_model(model: Option<String>) -> Result<Option<String>> {
+pub fn checked_model(model: Option<String>) -> Result<Option<String>> {
     let Some(model) = model
         .map(|m| m.trim().to_string())
         .filter(|m| !m.is_empty())
@@ -104,11 +104,13 @@ pub struct AiStatus {
 }
 
 /// One model OpenRouter offers.
-#[derive(Debug, Clone, Serialize, Deserialize, specta::Type)]
+#[derive(Debug, Clone, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct AiModel {
     pub id: String,
     pub name: String,
+    /// Whether it takes pictures as well as text.
+    pub vision: bool,
 }
 
 /// What to ask: instructions and the material they apply to.
@@ -139,26 +141,35 @@ pub enum ChatRole {
     Assistant,
 }
 
-/// One message of a chat.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
-#[serde(rename_all = "camelCase")]
-pub struct ChatTurn {
-    pub role: ChatRole,
-    pub text: String,
+/// A picture sent with a message, ready for a provider.
+pub struct Image {
+    /// `image/png`, `image/jpeg`, `image/gif` or `image/webp`.
+    pub mime: &'static str,
+    pub base64: String,
 }
 
-impl ChatTurn {
+/// One message of a conversation as it is sent: its text and any pictures.
+pub struct Message {
+    pub role: ChatRole,
+    pub text: String,
+    pub images: Vec<Image>,
+}
+
+impl Message {
     pub fn user(text: impl Into<String>) -> Self {
         Self {
             role: ChatRole::User,
             text: text.into(),
+            images: Vec::new(),
         }
     }
 
+    #[cfg(test)]
     pub fn assistant(text: impl Into<String>) -> Self {
         Self {
             role: ChatRole::Assistant,
             text: text.into(),
+            images: Vec::new(),
         }
     }
 }
@@ -182,36 +193,41 @@ pub async fn complete(route: Route<'_>, prompt: &Prompt) -> Result<String> {
     ask(
         route,
         &prompt.system,
-        &[ChatTurn::user(prompt.user.as_str())],
+        &[Message::user(prompt.user.as_str())],
     )
     .await
 }
 
-/// Answers the last turn of a conversation. `turns` must end with the user's
-/// message; the caller keeps it under the size limit (oldest turns dropped).
-pub async fn chat(route: Route<'_>, system: &str, turns: &[ChatTurn]) -> Result<String> {
-    let last_is_user = turns
-        .last()
-        .is_some_and(|t| t.role == ChatRole::User && !t.text.trim().is_empty());
+/// Answers the last message of a conversation. `messages` must end with the
+/// user's; the caller keeps it under the size limit (oldest turns dropped).
+pub async fn chat(route: Route<'_>, system: &str, messages: &[Message]) -> Result<String> {
+    let last_is_user = messages.last().is_some_and(|m| {
+        m.role == ChatRole::User && !(m.text.trim().is_empty() && m.images.is_empty())
+    });
     if !last_is_user {
         return Err(AppError::InvalidNote("nothing to send".into()));
     }
-    let size: usize = system.len() + turns.iter().map(|t| t.text.len()).sum::<usize>();
+    let size: usize = system.len() + messages.iter().map(|m| m.text.len()).sum::<usize>();
     if size > MAX_PROMPT {
         return Err(AppError::InvalidNote(
             "this chat is too long to send in one go".into(),
         ));
     }
-    ask(route, system, turns).await
+    ask(route, system, messages).await
 }
 
-async fn ask(route: Route<'_>, system: &str, turns: &[ChatTurn]) -> Result<String> {
+async fn ask(route: Route<'_>, system: &str, messages: &[Message]) -> Result<String> {
     let answer = match route {
         Route::ClaudeCode { bin, model } => {
-            claude_code(bin, model, system, &transcript(turns)).await?
+            let input = if messages.iter().any(|m| !m.images.is_empty()) {
+                ClaudeInput::Stream(stream_input(messages))
+            } else {
+                ClaudeInput::Text(transcript(messages))
+            };
+            claude_code(bin, model, system, &input).await?
         }
         Route::OpenRouter { base, key, model } => {
-            openrouter(base, key, model, system, turns).await?
+            openrouter(base, key, model, system, messages).await?
         }
     };
     if answer.trim().is_empty() {
@@ -220,23 +236,64 @@ async fn ask(route: Route<'_>, system: &str, turns: &[ChatTurn]) -> Result<Strin
     Ok(answer)
 }
 
+const TRANSCRIPT_INTRO: &str =
+    "Here is our conversation so far. Reply to the user's last message.\n";
+
+fn tag(role: ChatRole) -> &'static str {
+    match role {
+        ChatRole::User => "user",
+        ChatRole::Assistant => "assistant",
+    }
+}
+
 /// What Claude Code reads on stdin: the message alone, or, for a longer chat,
 /// the whole conversation with the newest message last. (`claude -p` keeps no
 /// session here, so the history has to travel with each question.)
-fn transcript(turns: &[ChatTurn]) -> String {
-    if let [only] = turns {
+fn transcript(messages: &[Message]) -> String {
+    if let [only] = messages {
         return only.text.clone();
     }
-    let mut out =
-        String::from("Here is our conversation so far. Reply to the user's last message.\n");
-    for turn in turns {
-        let tag = match turn.role {
-            ChatRole::User => "user",
-            ChatRole::Assistant => "assistant",
-        };
-        out.push_str(&format!("\n<{tag}>\n{}\n</{tag}>\n", turn.text.trim()));
+    let mut out = String::from(TRANSCRIPT_INTRO);
+    for m in messages {
+        let tag = tag(m.role);
+        out.push_str(&format!("\n<{tag}>\n{}\n</{tag}>\n", m.text.trim()));
     }
     out
+}
+
+/// The same conversation as one `stream-json` user message, for when it
+/// holds pictures: text blocks with each picture placed where it was sent.
+fn stream_input(messages: &[Message]) -> String {
+    let mut blocks = Vec::new();
+    let single = messages.len() == 1;
+    if !single {
+        blocks.push(serde_json::json!({ "type": "text", "text": TRANSCRIPT_INTRO }));
+    }
+    for m in messages {
+        let tag = tag(m.role);
+        let text = if single {
+            m.text.trim().to_owned()
+        } else {
+            format!("<{tag}>\n{}", m.text.trim())
+        };
+        if !text.is_empty() {
+            blocks.push(serde_json::json!({ "type": "text", "text": text }));
+        }
+        for image in &m.images {
+            blocks.push(serde_json::json!({
+                "type": "image",
+                "source": { "type": "base64", "media_type": image.mime, "data": image.base64 },
+            }));
+        }
+        if !single {
+            blocks.push(serde_json::json!({ "type": "text", "text": format!("</{tag}>") }));
+        }
+    }
+    let line = serde_json::json!({
+        "type": "user",
+        "message": { "role": "user", "content": blocks },
+    });
+    format!("{line}\n")
 }
 
 // ------------------------------------------------------------- note actions
@@ -358,7 +415,19 @@ struct ClaudeResult {
     result: Option<String>,
 }
 
-async fn claude_code(bin: &Path, model: Option<&str>, system: &str, input: &str) -> Result<String> {
+/// What goes to `claude -p` on stdin: plain text, or `stream-json` lines
+/// (the only way to hand it pictures).
+enum ClaudeInput {
+    Text(String),
+    Stream(String),
+}
+
+async fn claude_code(
+    bin: &Path,
+    model: Option<&str>,
+    system: &str,
+    input: &ClaudeInput,
+) -> Result<String> {
     use tokio::io::AsyncWriteExt;
     use tokio::process::Command;
 
@@ -367,10 +436,19 @@ async fn claude_code(bin: &Path, model: Option<&str>, system: &str, input: &str)
     let mut command = Command::new(bin);
     command
         .current_dir(cwd.path())
+        .arg("-p")
+        .args(match input {
+            ClaudeInput::Text(_) => &["--output-format", "json"][..],
+            // Stream input needs stream output, and print mode wants --verbose for it.
+            ClaudeInput::Stream(_) => &[
+                "--input-format",
+                "stream-json",
+                "--output-format",
+                "stream-json",
+                "--verbose",
+            ][..],
+        })
         .args([
-            "-p",
-            "--output-format",
-            "json",
             "--tools",
             "",
             "--strict-mcp-config",
@@ -390,7 +468,8 @@ async fn claude_code(bin: &Path, model: Option<&str>, system: &str, input: &str)
         .map_err(|err| AppError::Ai(format!("couldn't start Claude Code: {err}")))?;
     // The material goes in on stdin: no length limit, nothing in `ps`.
     if let Some(mut stdin) = child.stdin.take() {
-        stdin.write_all(input.as_bytes()).await?;
+        let (ClaudeInput::Text(text) | ClaudeInput::Stream(text)) = input;
+        stdin.write_all(text.as_bytes()).await?;
     }
     let output = tokio::time::timeout(TIMEOUT, child.wait_with_output())
         .await
@@ -398,8 +477,22 @@ async fn claude_code(bin: &Path, model: Option<&str>, system: &str, input: &str)
     read_claude_output(&output.stdout, &output.stderr)
 }
 
+/// The result object: all of stdout with `json` output, or the last
+/// `"type":"result"` line with `stream-json`.
+fn result_of(stdout: &[u8]) -> Option<ClaudeResult> {
+    if let Ok(result) = serde_json::from_slice(stdout) {
+        return Some(result);
+    }
+    String::from_utf8_lossy(stdout)
+        .lines()
+        .rev()
+        .filter_map(|line| serde_json::from_str::<serde_json::Value>(line).ok())
+        .find(|v| v["type"] == "result")
+        .and_then(|v| serde_json::from_value(v).ok())
+}
+
 fn read_claude_output(stdout: &[u8], stderr: &[u8]) -> Result<String> {
-    let parsed: Option<ClaudeResult> = serde_json::from_slice(stdout).ok();
+    let parsed = result_of(stdout);
     match parsed {
         Some(ClaudeResult {
             is_error: false,
@@ -438,15 +531,23 @@ async fn openrouter(
     key: &str,
     model: &str,
     system: &str,
-    turns: &[ChatTurn],
+    turns: &[Message],
 ) -> Result<String> {
     let mut messages = vec![serde_json::json!({ "role": "system", "content": system })];
-    messages.extend(turns.iter().map(|turn| {
-        let role = match turn.role {
-            ChatRole::User => "user",
-            ChatRole::Assistant => "assistant",
+    messages.extend(turns.iter().map(|m| {
+        let content = if m.images.is_empty() {
+            serde_json::json!(m.text)
+        } else {
+            let mut parts = vec![serde_json::json!({ "type": "text", "text": m.text })];
+            parts.extend(m.images.iter().map(|image| {
+                serde_json::json!({
+                    "type": "image_url",
+                    "image_url": { "url": format!("data:{};base64,{}", image.mime, image.base64) },
+                })
+            }));
+            serde_json::Value::Array(parts)
         };
-        serde_json::json!({ "role": role, "content": turn.text })
+        serde_json::json!({ "role": tag(m.role), "content": content })
     }));
     let body = serde_json::json!({ "model": model, "messages": messages });
     let response = client()?
@@ -505,8 +606,19 @@ fn openrouter_problem(status: u16, message: &str) -> String {
 /// The models OpenRouter offers, sorted by name.
 pub async fn openrouter_models(base: &str) -> Result<Vec<AiModel>> {
     #[derive(Deserialize)]
+    struct Architecture {
+        #[serde(default)]
+        input_modalities: Vec<String>,
+    }
+    #[derive(Deserialize)]
+    struct Listed {
+        id: String,
+        name: String,
+        architecture: Option<Architecture>,
+    }
+    #[derive(Deserialize)]
     struct List {
-        data: Vec<AiModel>,
+        data: Vec<Listed>,
     }
     let list: List = client()?
         .get(format!("{base}/models"))
@@ -517,7 +629,17 @@ pub async fn openrouter_models(base: &str) -> Result<Vec<AiModel>> {
         .json()
         .await
         .map_err(|err| AppError::Ai(err.to_string()))?;
-    let mut models = list.data;
+    let mut models: Vec<AiModel> = list
+        .data
+        .into_iter()
+        .map(|m| AiModel {
+            vision: m
+                .architecture
+                .is_some_and(|a| a.input_modalities.iter().any(|x| x == "image")),
+            id: m.id,
+            name: m.name,
+        })
+        .collect();
     models.sort_by(|a, b| a.name.cmp(&b.name));
     Ok(models)
 }
@@ -622,16 +744,38 @@ mod tests {
 
     #[test]
     fn a_chat_travels_as_one_transcript_for_the_cli() {
-        assert_eq!(transcript(&[ChatTurn::user("hi")]), "hi");
+        assert_eq!(transcript(&[Message::user("hi")]), "hi");
         let text = transcript(&[
-            ChatTurn::user("What is a B-tree?"),
-            ChatTurn::assistant("A balanced search tree."),
-            ChatTurn::user("Why balanced?"),
+            Message::user("What is a B-tree?"),
+            Message::assistant("A balanced search tree."),
+            Message::user("Why balanced?"),
         ]);
         assert!(text.starts_with("Here is our conversation so far."));
         assert!(text.contains("<user>\nWhat is a B-tree?\n</user>"));
         assert!(text.contains("<assistant>\nA balanced search tree.\n</assistant>"));
         assert!(text.trim_end().ends_with("<user>\nWhy balanced?\n</user>"));
+    }
+
+    #[test]
+    fn pictures_go_to_the_cli_as_stream_json_blocks() {
+        let mut ask = Message::user("What is this?");
+        ask.images.push(Image {
+            mime: "image/png",
+            base64: "AAAA".into(),
+        });
+        let line = stream_input(&[ask]);
+        let v: serde_json::Value = serde_json::from_str(line.trim()).unwrap();
+        assert_eq!(v["type"], "user");
+        let blocks = v["message"]["content"].as_array().unwrap();
+        assert_eq!(blocks[0]["text"], "What is this?");
+        assert_eq!(blocks[1]["source"]["media_type"], "image/png");
+        assert_eq!(blocks[1]["source"]["data"], "AAAA");
+    }
+
+    #[test]
+    fn stream_output_gives_its_result_line() {
+        let out = b"{\"type\":\"system\"}\n{\"type\":\"assistant\"}\n{\"type\":\"result\",\"is_error\":false,\"result\":\"a cat\"}\n";
+        assert_eq!(read_claude_output(out, b"").unwrap(), "a cat");
     }
 
     /// Runs a stand-in `claude` that checks Atlas's flags and echoes stdin back.
@@ -660,5 +804,37 @@ printf '{"is_error":false,"result":"got %s"}' "$input"
             model: Some("haiku"),
         };
         assert_eq!(complete(route, &prompt).await.unwrap(), "got notes");
+    }
+
+    /// With a picture, the stand-in must see the stream-json flags and a
+    /// user line holding the image block.
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn pictures_switch_the_cli_to_stream_json() {
+        use std::os::unix::fs::PermissionsExt;
+        let tmp = tempfile::tempdir().unwrap();
+        let bin = tmp.path().join("claude");
+        std::fs::write(
+            &bin,
+            r#"#!/bin/sh
+case "$*" in *"-p --input-format stream-json --output-format stream-json --verbose --tools "*) ;; *) echo "bad args: $*" >&2; exit 1;; esac
+input=$(cat)
+case "$input" in *'"media_type":"image/png"'*) ;; *) echo "no image" >&2; exit 1;; esac
+echo '{"type":"system","subtype":"init"}'
+echo '{"type":"result","is_error":false,"result":"a picture"}'
+"#,
+        )
+        .unwrap();
+        std::fs::set_permissions(&bin, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let mut ask = Message::user("what is it?");
+        ask.images.push(Image {
+            mime: "image/png",
+            base64: "AAAA".into(),
+        });
+        let route = Route::ClaudeCode {
+            bin: &bin,
+            model: None,
+        };
+        assert_eq!(chat(route, "Be brief.", &[ask]).await.unwrap(), "a picture");
     }
 }

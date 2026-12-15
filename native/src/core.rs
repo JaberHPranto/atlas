@@ -46,6 +46,35 @@ enum Provider {
 }
 
 impl Provider {
+    /// Answers with `model` instead of the one in settings.
+    fn with_model(self, model: Option<String>) -> Self {
+        let Some(model) = model else {
+            return self;
+        };
+        match self {
+            Self::ClaudeCode { bin, .. } => Self::ClaudeCode {
+                bin,
+                model: Some(model),
+            },
+            Self::OpenRouter { key, .. } => Self::OpenRouter { key, model },
+        }
+    }
+
+    fn kind(&self) -> AiProvider {
+        match self {
+            Self::ClaudeCode { .. } => AiProvider::ClaudeCode,
+            Self::OpenRouter { .. } => AiProvider::OpenRouter,
+        }
+    }
+
+    /// The model that will answer, as a chat records it.
+    fn model_id(&self) -> Option<&str> {
+        match self {
+            Self::ClaudeCode { model, .. } => model.as_deref(),
+            Self::OpenRouter { model, .. } => Some(model),
+        }
+    }
+
     fn route(&self) -> Route<'_> {
         match self {
             Self::ClaudeCode { bin, model } => Route::ClaudeCode {
@@ -631,46 +660,75 @@ impl Core {
         self.chats().delete(id)
     }
 
-    /// Sends `text` in chat `id` (a new chat when `None`) and returns the chat
-    /// with the answer. Nothing is saved unless the model answers, so a failed
-    /// send leaves the chat as it was.
-    pub async fn chat_send(&self, id: Option<&str>, text: &str) -> Result<crate::chat::Chat> {
-        use crate::ai::ChatTurn;
-        let text = crate::chat::checked_message(text)?;
+    /// Sends `text` and `pictures` (base64) in chat `id` (a new chat when
+    /// `None`), answered by `model` (the setting's when `None`), and returns
+    /// the chat with the answer. Nothing is saved unless the model answers,
+    /// so a failed send leaves the chat as it was.
+    pub async fn chat_send(
+        &self,
+        id: Option<&str>,
+        text: &str,
+        pictures: &[String],
+        model: Option<String>,
+    ) -> Result<crate::chat::Chat> {
+        use crate::chat::{Chat, ChatModel, ChatTurn};
+        let pictures = crate::chat::checked_pictures(pictures)?;
+        let text = crate::chat::checked_message(text, !pictures.is_empty())?;
+        let model = crate::ai::checked_model(model)?;
         let store = self.chats();
         let mut chat = match id {
             Some(id) => store.get(id)?,
-            None => crate::chat::Chat {
+            None => Chat {
                 id: crate::chat::new_id(),
                 title: crate::chat::title_from(&text),
                 updated_at: crate::chat::now(),
+                model: None,
                 turns: Vec::new(),
             },
         };
         chat.turns.push(ChatTurn::user(text));
-        let provider = self.ai_provider().await?;
-        let answer = crate::ai::chat(
-            provider.route(),
-            crate::chat::SYSTEM,
-            crate::chat::recent(&chat.turns),
-        )
-        .await?;
+        let provider = self.ai_provider().await?.with_model(model);
+        let sent = crate::chat::recent(&chat.turns, |turn| store.image_bytes(&chat.id, turn));
+        let messages = store.messages(&chat.id, sent, &pictures)?;
+        let answer = crate::ai::chat(provider.route(), crate::chat::SYSTEM, &messages).await?;
+        let index = chat.turns.len() - 1;
+        chat.turns[index].images = store.save_images(&chat.id, index, &pictures)?;
         chat.turns.push(ChatTurn::assistant(answer.trim()));
+        chat.model = provider.model_id().map(|id| ChatModel {
+            provider: provider.kind(),
+            id: id.to_owned(),
+        });
         chat.updated_at = crate::chat::now();
         store.save(&chat)?;
         Ok(chat)
     }
 
-    /// Copies a chat into the vault as a note in `Chats/` and returns it.
+    /// A picture sent in a chat, for showing it.
+    pub fn chat_image(&self, id: &str, name: &str) -> Result<Vec<u8>> {
+        self.chats().read_image(id, name)
+    }
+
+    /// Copies a chat into the vault as a note in `Chats/`, its pictures into
+    /// the note's attachments, and returns the note.
     pub fn chat_save_note(&self, id: &str) -> Result<NoteSummary> {
-        let chat = self.chats().get(id)?;
-        let body = crate::chat::to_markdown(&chat);
+        let store = self.chats();
+        let chat = store.get(id)?;
         self.with_vault(|v| {
             match v.create_folder("", "Chats") {
                 Ok(_) | Err(AppError::AlreadyExists(_)) => {}
                 Err(err) => return Err(err),
             }
             let note = v.create("Chats", &chat.title, NoteKind::Note)?;
+            let mut links = std::collections::HashMap::new();
+            for name in chat.turns.iter().flat_map(|t| &t.images) {
+                if let Ok(bytes) = store.read_image(id, name) {
+                    links.insert(
+                        name.clone(),
+                        v.save_attachment(&note.path, name, &bytes)?.src,
+                    );
+                }
+            }
+            let body = crate::chat::to_markdown(&chat, |name| links.get(name).cloned());
             v.save(&note.path, &body)
         })
     }

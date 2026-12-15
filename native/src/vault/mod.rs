@@ -654,6 +654,27 @@ impl Vault {
         Ok(Capture { path, src })
     }
 
+    /// Writes `bytes` as `name` in the note's attachment folder (a free name
+    /// if it's taken) and returns where it went, like a capture.
+    pub fn save_attachment(&self, note_path: &str, name: &str, bytes: &[u8]) -> Result<Capture> {
+        let note = paths::resolve_note(&self.root, note_path)?;
+        let stem = stem_of(&note);
+        let dir = self.root.join("_attachments").join(&stem);
+        fs::create_dir_all(&dir)?;
+        let name = checked_name(name)?;
+        let first = dir.join(&name);
+        let file = if first.exists() {
+            crate::archive::free_name(&dir, &name, "copy")
+        } else {
+            first
+        };
+        fs::write(&file, bytes)?;
+        let path = self.relative(&file)?;
+        let depth = note_path.matches('/').count();
+        let src = format!("{}{}", "../".repeat(depth), encode_path(&path));
+        Ok(Capture { path, src })
+    }
+
     pub fn cached_transcript(
         &self,
         video_id: &str,
