@@ -62,6 +62,30 @@ path: string;
  */
 src: string }
 
+/**
+ * A whole chat, as stored.
+ */
+export type Chat = { id: string; title: string; 
+/**
+ * Seconds since the Unix epoch.
+ */
+updatedAt: number; turns: ChatTurn[] }
+
+/**
+ * Who said a turn of a chat.
+ */
+export type ChatRole = "user" | "assistant"
+
+/**
+ * One chat in the list.
+ */
+export type ChatSummary = { id: string; title: string; updatedAt: number }
+
+/**
+ * One message of a chat.
+ */
+export type ChatTurn = { role: ChatRole; text: string }
+
 export type Frontmatter = { 
 /**
  * Stable ULID; survives renames and moves.

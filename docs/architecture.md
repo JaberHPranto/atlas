@@ -157,6 +157,17 @@ read-only while the model works and while a review is open, and an outside chang
 note ends the review. A summary is proposed as a `> **Summary:**` quote at the top, a
 diagram as a ` ```mermaid ` block after the note.
 
+**Chat** (`native/src/chat.rs`, `src/features/chat/`) is a plain conversation with the
+model, with no notes sent along. Each chat is a JSON file in the data folder
+(`<data>/chats/<id>.json`), outside the vault, so chats aren't notes, aren't searched and
+don't sync; ids are made in Rust and checked before they touch a path. `chat_send` adds the
+message, sends the newest turns that fit (about 200 kB) and saves only once the model has
+answered, so a failed send changes nothing. OpenRouter gets the turns as messages; Claude
+Code keeps no session, so it reads the conversation as one transcript on stdin. "Save as
+note" copies a chat into `Chats/` in the vault (questions as quotes, answers as they came).
+Answers render with `MarkdownView` from `@/design`: a read-only TipTap with the note
+typography, where raw HTML can't survive the schema. Answers arrive whole, not streamed.
+
 The OpenRouter key lives in the OS keychain (`native/src/secrets.rs`: Secret Service on
 Linux, Credential Manager on Windows). Where no keychain runs, it goes to a 0600 file under
 the data folder and Settings says so (`ATLAS_SECRET_STORE=file` forces this). The key is

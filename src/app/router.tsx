@@ -5,6 +5,7 @@ import {
 } from "@tanstack/react-router";
 import { BoardEditorDialog } from "@/features/board/board-editor-dialog";
 import { BoardSurface, BoardView } from "@/features/board/board-view";
+import { ChatView } from "@/features/chat/chat-view";
 import { HomeView } from "@/features/home/home-view";
 import { NoteView } from "@/features/note/note-view";
 import { StudyVideoDialog } from "@/features/note/study-video-dialog";
@@ -76,6 +77,25 @@ const projectRoute = createRoute({
   },
 });
 
+/** A new AI chat. */
+const newChatRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/chat",
+  component: function NewChatRoute() {
+    return <ChatView id={null} />;
+  },
+});
+
+/** `/chat/18c0ffee-…`: one AI chat. */
+const chatRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/chat/$id",
+  component: function ChatRoute() {
+    const { id } = chatRoute.useParams();
+    return <ChatView id={id} />;
+  },
+});
+
 const settingsRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/settings",
@@ -88,6 +108,8 @@ const routeTree = rootRoute.addChildren([
   boardRoute,
   tasksRoute,
   projectRoute,
+  newChatRoute,
+  chatRoute,
   settingsRoute,
 ]);
 

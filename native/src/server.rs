@@ -329,6 +329,10 @@ async fn dispatch(core: &Core, command: &str, args: Value) -> Result<Value> {
         url: String,
     }
     #[derive(Deserialize)]
+    struct ChatId {
+        id: String,
+    }
+    #[derive(Deserialize)]
     struct VideoNote {
         folder: String,
         url: String,
@@ -494,6 +498,19 @@ async fn dispatch(core: &Core, command: &str, args: Value) -> Result<Value> {
             }
             let a: NoteArgs = parse(args)?;
             to_json(core.ai_note(a.action, &a.title, &a.markdown).await?)
+        }
+        "chat_list" => to_json(core.chat_list()?),
+        "chat_get" => to_json(core.chat_get(&parse::<ChatId>(args)?.id)?),
+        "chat_delete" => to_json(core.chat_delete(&parse::<ChatId>(args)?.id)?),
+        "chat_save_note" => to_json(core.chat_save_note(&parse::<ChatId>(args)?.id)?),
+        "chat_send" => {
+            #[derive(Deserialize)]
+            struct Send {
+                id: Option<String>,
+                text: String,
+            }
+            let a: Send = parse(args)?;
+            to_json(core.chat_send(a.id.as_deref(), &a.text).await?)
         }
         "video_lookup" => to_json(core.video_lookup(&parse::<Url>(args)?.url).await?),
         "video_note_create" => {

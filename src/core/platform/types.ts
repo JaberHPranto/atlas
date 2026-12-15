@@ -5,6 +5,8 @@ import type {
   AiStatus,
   Backlink,
   Capture,
+  Chat,
+  ChatSummary,
   ImportReport,
   Note,
   NoteAction,
@@ -31,6 +33,10 @@ export type {
   AppError,
   Backlink,
   Capture,
+  Chat,
+  ChatRole,
+  ChatSummary,
+  ChatTurn,
   Frontmatter,
   ImportReport,
   Note,
@@ -78,6 +84,19 @@ export interface VaultApi {
   aiTest: () => Promise<string>;
   /** Notes that link to the note at `path`. */
   backlinks: (path: string) => Promise<Backlink[]>;
+  /** Deletes an AI chat. */
+  chatDelete: (id: string) => Promise<null>;
+  /** One AI chat with all its messages. */
+  chatGet: (id: string) => Promise<Chat>;
+  /** Every AI chat, newest first. */
+  chatList: () => Promise<ChatSummary[]>;
+  /** Copies a chat into the vault as a note in `Chats/`. */
+  chatSaveNote: (id: string) => Promise<NoteSummary>;
+  /**
+   * Sends a message in chat `id` (null starts a new chat) and resolves to the
+   * chat with the answer. A failed send changes nothing.
+   */
+  chatSend: (id: string | null, text: string) => Promise<Chat>;
   create: (
     folder: string,
     title: string,

@@ -1,4 +1,5 @@
 import {
+  BubbleChatIcon,
   CanvasIcon,
   CenterFocusIcon,
   Edit02Icon,
@@ -118,6 +119,16 @@ export function CommandPalette({ open, onClose }: CommandPaletteProps) {
       icon: PlayIcon,
       keywords: ["youtube", "watch", "lecture", "talk", "link"],
       run: requestStudyVideo,
+    },
+    {
+      id: "chat",
+      title: "Chat with AI",
+      icon: BubbleChatIcon,
+      keywords: ["ask", "ai", "explain", "question", "claude", "new chat"],
+      run: () => {
+        setZen(false);
+        navigate({ to: "/chat" });
+      },
     },
     {
       id: "scratchpad",

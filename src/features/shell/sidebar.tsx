@@ -1,4 +1,5 @@
 import {
+  BubbleChatIcon,
   CheckListIcon,
   Home01Icon,
   Search01Icon,
@@ -56,6 +57,14 @@ export function Sidebar({ onOpenPalette }: { onOpenPalette: () => void }) {
       >
         <Icon icon={Home01Icon} />
         Home
+      </Link>
+      <Link
+        activeProps={{ className: "bg-raised font-semibold text-text" }}
+        className="text-muted hover:bg-raised hover:text-text flex h-[34px] items-center gap-2.5 rounded-[10px] px-2.5 text-[13.5px] font-medium"
+        to="/chat"
+      >
+        <Icon icon={BubbleChatIcon} />
+        Chat
       </Link>
 
       <ProjectsNav />
@@ -131,6 +140,15 @@ export function SidebarRail({ onOpenPalette }: { onOpenPalette: () => void }) {
         to="/tasks"
       >
         <Icon icon={CheckListIcon} size={18} />
+      </Link>
+      <Link
+        activeProps={{ className: "bg-raised text-text" }}
+        aria-label="Chat"
+        className={RAIL_BUTTON}
+        title="Chat"
+        to="/chat"
+      >
+        <Icon icon={BubbleChatIcon} size={18} />
       </Link>
       <span className="flex-1" />
       <Link

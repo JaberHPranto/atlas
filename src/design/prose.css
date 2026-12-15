@@ -37,6 +37,13 @@
 .atlas-prose ol {
   padding-left: 22px;
 }
+/* Tailwind's reset removes list markers; bring them back. */
+.atlas-prose ul {
+  list-style: disc;
+}
+.atlas-prose ol {
+  list-style: decimal;
+}
 .atlas-prose ul[data-type="taskList"] {
   padding-left: 0;
   list-style: none;
@@ -621,4 +628,38 @@
 
 .atlas-prose .ai-ins-block > :first-child {
   margin-top: 0.4rem;
+}
+
+/*
+ * Compact prose (chat answers and other read-only Markdown): the note
+ * typography without the ruled paper, set a little smaller with space
+ * between blocks instead of the 32px rhythm.
+ */
+.atlas-prose.is-compact {
+  min-height: 0;
+  font-size: 15px;
+  line-height: 1.65;
+  background-image: none;
+}
+.atlas-prose.is-compact > :not(:first-child) {
+  margin-top: 12px;
+}
+.atlas-prose.is-compact h1,
+.atlas-prose.is-compact h2 {
+  font-size: 19px;
+  line-height: 1.4;
+}
+.atlas-prose.is-compact h3 {
+  font-size: 16px;
+  line-height: 1.4;
+}
+.atlas-prose.is-compact > :is(h1, h2, h3):not(:first-child) {
+  margin-top: 20px;
+}
+.atlas-prose.is-compact li + li {
+  margin-top: 4px;
+}
+.atlas-prose.is-compact pre {
+  overflow-x: auto;
+  line-height: 1.55;
 }

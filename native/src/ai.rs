@@ -1,4 +1,5 @@
-//! AI providers. Every AI feature builds a [`Prompt`] and calls [`complete`];
+//! AI providers. Every AI feature builds a [`Prompt`] and calls [`complete`]
+//! (a chat sends its turns to [`chat`]);
 //! which model answers is a setting:
 //!
 //! - **Claude Code**: runs the user's own `claude` CLI once (`claude -p`), so
@@ -130,6 +131,38 @@ impl Prompt {
     }
 }
 
+/// Who said a turn of a chat.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub enum ChatRole {
+    User,
+    Assistant,
+}
+
+/// One message of a chat.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct ChatTurn {
+    pub role: ChatRole,
+    pub text: String,
+}
+
+impl ChatTurn {
+    pub fn user(text: impl Into<String>) -> Self {
+        Self {
+            role: ChatRole::User,
+            text: text.into(),
+        }
+    }
+
+    pub fn assistant(text: impl Into<String>) -> Self {
+        Self {
+            role: ChatRole::Assistant,
+            text: text.into(),
+        }
+    }
+}
+
 /// Where to send a prompt, with what it needs.
 pub enum Route<'a> {
     ClaudeCode {
@@ -146,14 +179,64 @@ pub enum Route<'a> {
 /// Sends the prompt and returns the answer's text.
 pub async fn complete(route: Route<'_>, prompt: &Prompt) -> Result<String> {
     prompt.checked()?;
+    ask(
+        route,
+        &prompt.system,
+        &[ChatTurn::user(prompt.user.as_str())],
+    )
+    .await
+}
+
+/// Answers the last turn of a conversation. `turns` must end with the user's
+/// message; the caller keeps it under the size limit (oldest turns dropped).
+pub async fn chat(route: Route<'_>, system: &str, turns: &[ChatTurn]) -> Result<String> {
+    let last_is_user = turns
+        .last()
+        .is_some_and(|t| t.role == ChatRole::User && !t.text.trim().is_empty());
+    if !last_is_user {
+        return Err(AppError::InvalidNote("nothing to send".into()));
+    }
+    let size: usize = system.len() + turns.iter().map(|t| t.text.len()).sum::<usize>();
+    if size > MAX_PROMPT {
+        return Err(AppError::InvalidNote(
+            "this chat is too long to send in one go".into(),
+        ));
+    }
+    ask(route, system, turns).await
+}
+
+async fn ask(route: Route<'_>, system: &str, turns: &[ChatTurn]) -> Result<String> {
     let answer = match route {
-        Route::ClaudeCode { bin, model } => claude_code(bin, model, prompt).await?,
-        Route::OpenRouter { base, key, model } => openrouter(base, key, model, prompt).await?,
+        Route::ClaudeCode { bin, model } => {
+            claude_code(bin, model, system, &transcript(turns)).await?
+        }
+        Route::OpenRouter { base, key, model } => {
+            openrouter(base, key, model, system, turns).await?
+        }
     };
     if answer.trim().is_empty() {
         return Err(AppError::Ai("the model sent an empty answer".into()));
     }
     Ok(answer)
+}
+
+/// What Claude Code reads on stdin: the message alone, or, for a longer chat,
+/// the whole conversation with the newest message last. (`claude -p` keeps no
+/// session here, so the history has to travel with each question.)
+fn transcript(turns: &[ChatTurn]) -> String {
+    if let [only] = turns {
+        return only.text.clone();
+    }
+    let mut out =
+        String::from("Here is our conversation so far. Reply to the user's last message.\n");
+    for turn in turns {
+        let tag = match turn.role {
+            ChatRole::User => "user",
+            ChatRole::Assistant => "assistant",
+        };
+        out.push_str(&format!("\n<{tag}>\n{}\n</{tag}>\n", turn.text.trim()));
+    }
+    out
 }
 
 // ------------------------------------------------------------- note actions
@@ -275,7 +358,7 @@ struct ClaudeResult {
     result: Option<String>,
 }
 
-async fn claude_code(bin: &Path, model: Option<&str>, prompt: &Prompt) -> Result<String> {
+async fn claude_code(bin: &Path, model: Option<&str>, system: &str, input: &str) -> Result<String> {
     use tokio::io::AsyncWriteExt;
     use tokio::process::Command;
 
@@ -293,7 +376,7 @@ async fn claude_code(bin: &Path, model: Option<&str>, prompt: &Prompt) -> Result
             "--strict-mcp-config",
             "--no-session-persistence",
             "--system-prompt",
-            &prompt.system,
+            system,
         ])
         .stdin(std::process::Stdio::piped())
         .stdout(std::process::Stdio::piped())
@@ -307,7 +390,7 @@ async fn claude_code(bin: &Path, model: Option<&str>, prompt: &Prompt) -> Result
         .map_err(|err| AppError::Ai(format!("couldn't start Claude Code: {err}")))?;
     // The material goes in on stdin: no length limit, nothing in `ps`.
     if let Some(mut stdin) = child.stdin.take() {
-        stdin.write_all(prompt.user.as_bytes()).await?;
+        stdin.write_all(input.as_bytes()).await?;
     }
     let output = tokio::time::timeout(TIMEOUT, child.wait_with_output())
         .await
@@ -350,14 +433,22 @@ fn client() -> Result<reqwest::Client> {
         .map_err(|err| AppError::Ai(err.to_string()))
 }
 
-async fn openrouter(base: &str, key: &str, model: &str, prompt: &Prompt) -> Result<String> {
-    let body = serde_json::json!({
-        "model": model,
-        "messages": [
-            { "role": "system", "content": prompt.system },
-            { "role": "user", "content": prompt.user },
-        ],
-    });
+async fn openrouter(
+    base: &str,
+    key: &str,
+    model: &str,
+    system: &str,
+    turns: &[ChatTurn],
+) -> Result<String> {
+    let mut messages = vec![serde_json::json!({ "role": "system", "content": system })];
+    messages.extend(turns.iter().map(|turn| {
+        let role = match turn.role {
+            ChatRole::User => "user",
+            ChatRole::Assistant => "assistant",
+        };
+        serde_json::json!({ "role": role, "content": turn.text })
+    }));
+    let body = serde_json::json!({ "model": model, "messages": messages });
     let response = client()?
         .post(format!("{base}/chat/completions"))
         .bearer_auth(key)
@@ -527,6 +618,20 @@ mod tests {
             user: "x".repeat(MAX_PROMPT + 1),
         };
         assert!(huge.checked().is_err());
+    }
+
+    #[test]
+    fn a_chat_travels_as_one_transcript_for_the_cli() {
+        assert_eq!(transcript(&[ChatTurn::user("hi")]), "hi");
+        let text = transcript(&[
+            ChatTurn::user("What is a B-tree?"),
+            ChatTurn::assistant("A balanced search tree."),
+            ChatTurn::user("Why balanced?"),
+        ]);
+        assert!(text.starts_with("Here is our conversation so far."));
+        assert!(text.contains("<user>\nWhat is a B-tree?\n</user>"));
+        assert!(text.contains("<assistant>\nA balanced search tree.\n</assistant>"));
+        assert!(text.trim_end().ends_with("<user>\nWhy balanced?\n</user>"));
     }
 
     /// Runs a stand-in `claude` that checks Atlas's flags and echoes stdin back.

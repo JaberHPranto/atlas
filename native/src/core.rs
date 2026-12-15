@@ -39,6 +39,28 @@ fn project_of(summary: &NoteSummary, body: &str) -> Project {
 /// old Tauri identifier, so settings and downloaded tools carry over.
 const APP_ID: &str = "dev.pranto.atlas";
 
+/// The AI provider in settings, ready to send to.
+enum Provider {
+    ClaudeCode { bin: PathBuf, model: Option<String> },
+    OpenRouter { key: String, model: String },
+}
+
+impl Provider {
+    fn route(&self) -> Route<'_> {
+        match self {
+            Self::ClaudeCode { bin, model } => Route::ClaudeCode {
+                bin,
+                model: model.as_deref(),
+            },
+            Self::OpenRouter { key, model } => Route::OpenRouter {
+                base: crate::ai::OPENROUTER_URL,
+                key,
+                model,
+            },
+        }
+    }
+}
+
 /// Folders Atlas uses outside the vault.
 #[derive(Debug, Clone)]
 pub struct Dirs {
@@ -557,17 +579,22 @@ impl Core {
 
     /// Sends a prompt to the provider in settings.
     pub async fn ai_complete(&self, prompt: &Prompt) -> Result<String> {
+        let provider = self.ai_provider().await?;
+        crate::ai::complete(provider.route(), prompt).await
+    }
+
+    /// The provider in settings, with the CLI path or key it needs.
+    async fn ai_provider(&self) -> Result<Provider> {
         let settings = crate::settings::load(&self.dirs.config).ai;
         match settings.provider {
             AiProvider::ClaudeCode => {
                 let bin = crate::ai::find_claude().ok_or_else(|| {
                     AppError::Ai("Claude Code isn't installed (no `claude` command found)".into())
                 })?;
-                let route = Route::ClaudeCode {
-                    bin: &bin,
-                    model: settings.claude_model.as_deref(),
-                };
-                crate::ai::complete(route, prompt).await
+                Ok(Provider::ClaudeCode {
+                    bin,
+                    model: settings.claude_model,
+                })
             }
             AiProvider::OpenRouter => {
                 let model = settings
@@ -580,14 +607,72 @@ impl Core {
                         .map_err(|err| AppError::Io(err.to_string()))??
                         .ok_or_else(|| AppError::Ai("add an OpenRouter key in Settings".into()))?
                         .0;
-                let route = Route::OpenRouter {
-                    base: crate::ai::OPENROUTER_URL,
-                    key: &key,
-                    model: &model,
-                };
-                crate::ai::complete(route, prompt).await
+                Ok(Provider::OpenRouter { key, model })
             }
         }
+    }
+
+    // ---------------------------------------------------------------- chats
+
+    fn chats(&self) -> crate::chat::Store {
+        crate::chat::Store::new(self.dirs.data.join("chats"))
+    }
+
+    /// Every AI chat, newest first.
+    pub fn chat_list(&self) -> Result<Vec<crate::chat::ChatSummary>> {
+        self.chats().list()
+    }
+
+    pub fn chat_get(&self, id: &str) -> Result<crate::chat::Chat> {
+        self.chats().get(id)
+    }
+
+    pub fn chat_delete(&self, id: &str) -> Result<()> {
+        self.chats().delete(id)
+    }
+
+    /// Sends `text` in chat `id` (a new chat when `None`) and returns the chat
+    /// with the answer. Nothing is saved unless the model answers, so a failed
+    /// send leaves the chat as it was.
+    pub async fn chat_send(&self, id: Option<&str>, text: &str) -> Result<crate::chat::Chat> {
+        use crate::ai::ChatTurn;
+        let text = crate::chat::checked_message(text)?;
+        let store = self.chats();
+        let mut chat = match id {
+            Some(id) => store.get(id)?,
+            None => crate::chat::Chat {
+                id: crate::chat::new_id(),
+                title: crate::chat::title_from(&text),
+                updated_at: crate::chat::now(),
+                turns: Vec::new(),
+            },
+        };
+        chat.turns.push(ChatTurn::user(text));
+        let provider = self.ai_provider().await?;
+        let answer = crate::ai::chat(
+            provider.route(),
+            crate::chat::SYSTEM,
+            crate::chat::recent(&chat.turns),
+        )
+        .await?;
+        chat.turns.push(ChatTurn::assistant(answer.trim()));
+        chat.updated_at = crate::chat::now();
+        store.save(&chat)?;
+        Ok(chat)
+    }
+
+    /// Copies a chat into the vault as a note in `Chats/` and returns it.
+    pub fn chat_save_note(&self, id: &str) -> Result<NoteSummary> {
+        let chat = self.chats().get(id)?;
+        let body = crate::chat::to_markdown(&chat);
+        self.with_vault(|v| {
+            match v.create_folder("", "Chats") {
+                Ok(_) | Err(AppError::AlreadyExists(_)) => {}
+                Err(err) => return Err(err),
+            }
+            let note = v.create("Chats", &chat.title, NoteKind::Note)?;
+            v.save(&note.path, &body)
+        })
     }
 
     /// Recognises a YouTube link and looks up the video's title and channel.

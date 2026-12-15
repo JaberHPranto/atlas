@@ -12,7 +12,9 @@ import {
   rewriteLinks,
 } from "@/core/vault/links";
 import { formatTime, videoId, watchUrl } from "@/core/video/youtube";
+import type { Chat } from "./bindings";
 import { VaultError } from "./errors";
+import { mockAnswer, mockTitle, seedChats, summaryOf } from "./mock-chat";
 import type {
   AiModel,
   AiSettings,
@@ -193,6 +195,12 @@ export function createMockVault(): VaultApi {
     lastSynced: syncState.lastSynced,
     ready: syncState.repo !== null && syncState.token,
   });
+  const chats = new Map<string, Chat>(
+    seedChats(nowSecs()).map((c) => [c.id, c])
+  );
+  const getChat = (id: string): Chat =>
+    chats.get(id) ?? fail("notFound", `chat ${id}`);
+
   const aiStatus = (): AiStatus => ({
     settings: ai.settings,
     claudePath: "/home/you/.local/bin/claude",
@@ -753,6 +761,59 @@ export function createMockVault(): VaultApi {
           ? "Hello, Atlas! Ready when you are."
           : fail("invalidNote", "the AI provider isn't set up yet")
       ),
+    chatList: () =>
+      later(() =>
+        [...chats.values()]
+          .sort((a, b) => b.updatedAt - a.updatedAt)
+          .map(summaryOf)
+      ),
+    chatGet: (id) => later(() => structuredClone(getChat(id))),
+    chatDelete: (id) =>
+      later(() => {
+        chats.delete(id);
+        return null;
+      }),
+    chatSend: (id, text) =>
+      new Promise((resolve) => setTimeout(resolve, 700)).then(() => {
+        const message =
+          text.trim() || fail("invalidNote", "type a message first");
+        if (!aiStatus().ready) {
+          fail("invalidNote", "the AI provider isn't set up yet");
+        }
+        const chat: Chat = id
+          ? structuredClone(getChat(id))
+          : {
+              id: `${Date.now().toString(16)}-${Math.random().toString(16).slice(2, 10)}`,
+              title: mockTitle(message),
+              updatedAt: nowSecs(),
+              turns: [],
+            };
+        chat.turns.push(
+          { role: "user", text: message },
+          { role: "assistant", text: mockAnswer(message) }
+        );
+        chat.updatedAt = nowSecs();
+        chats.set(chat.id, chat);
+        return structuredClone(chat);
+      }),
+    chatSaveNote: (id) =>
+      later(() => {
+        const chat = getChat(id);
+        folders.add("Chats");
+        const summary = create("Chats", chat.title, "note");
+        const note = getNote(summary.path);
+        note.body = chat.turns
+          .map((t) =>
+            t.role === "user"
+              ? t.text
+                  .split("\n")
+                  .map((l) => (l.trim() ? `> ${l}` : ">"))
+                  .join("\n")
+              : t.text
+          )
+          .join("\n\n");
+        return note.summary;
+      }),
     resolveLink: (target) => later(() => resolveLink(target)),
   };
 }
