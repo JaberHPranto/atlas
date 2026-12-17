@@ -3,7 +3,7 @@ import { Link } from "@tanstack/react-router";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useAiStatus } from "@/core/ai/queries";
 import type { NoteAction } from "@/core/platform/types";
-import { cx, Icon, Kbd } from "@/design";
+import { cx, Icon } from "@/design";
 import type { AiSession } from "./use-ai-session";
 
 const ACTIONS: { action: NoteAction; label: string; note: string }[] = [
@@ -20,7 +20,7 @@ const ACTIONS: { action: NoteAction; label: string; note: string }[] = [
   },
 ];
 
-/** The header's AI button (Ctrl J) and its menu of note actions. */
+/** The header's AI button (Ctrl J, in its tooltip) and its menu of note actions. */
 export function AiMenu({
   session,
   selection,
@@ -97,16 +97,16 @@ export function AiMenu({
         aria-expanded={open}
         aria-haspopup="menu"
         className={cx(
-          "flex h-8 items-center gap-2 rounded-full border px-3 text-[13px] font-semibold transition-colors duration-(--dur) disabled:opacity-45",
-          open ? "border-aqua bg-aqua/12" : "border-line-strong hover:bg-hover"
+          "flex h-7 items-center gap-1.5 rounded-full px-2.5 text-[12.5px] font-semibold transition-colors duration-(--dur) disabled:opacity-45",
+          open ? "bg-hover text-text" : "text-muted hover:text-text"
         )}
         disabled={session.busy}
         onClick={() => setOpen((current) => !current)}
+        title="AI actions for this note (Ctrl J)"
         type="button"
       >
-        <Icon className="text-aqua" icon={AiMagicIcon} size={15} />
+        <Icon className="text-aqua" icon={AiMagicIcon} size={14} />
         AI
-        <Kbd>Ctrl J</Kbd>
       </button>
       {open ? (
         <div

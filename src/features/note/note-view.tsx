@@ -8,7 +8,7 @@ import { requestChat } from "@/core/ui/requests";
 import { useNote, useSaveNote } from "@/core/vault/queries";
 import { useAutosave } from "@/core/vault/use-autosave";
 import { videoId } from "@/core/video/youtube";
-import { cx, IconButton, Kbd, PencilLine, SaveIndicator } from "@/design";
+import { cx, Icon, PencilLine, SaveIndicator } from "@/design";
 import { AiMenu } from "./ai/ai-menu";
 import { ReviewBar } from "./ai/review-bar";
 import { useAiSession } from "./ai/use-ai-session";
@@ -31,10 +31,18 @@ function SideSwitch({
   side: Side;
   onSide: (side: Side) => void;
 }) {
-  const options: { id: Side; label: string }[] = [
-    { id: "video", label: "Video" },
-    { id: "board", label: "Board" },
-    { id: "note", label: "Note" },
+  const options: { id: Side; label: string; hint: string }[] = [
+    {
+      id: "video",
+      label: "Video",
+      hint: "The video beside the note (Alt B switches to the board)",
+    },
+    {
+      id: "board",
+      label: "Board",
+      hint: "The sketch board beside the note (Alt B switches to the video)",
+    },
+    { id: "note", label: "Note", hint: "Just the note, to read (Alt R)" },
   ];
   return (
     <fieldset
@@ -52,14 +60,12 @@ function SideSwitch({
           )}
           key={option.id}
           onClick={() => onSide(option.id)}
+          title={option.hint}
           type="button"
         >
           {option.label}
         </button>
       ))}
-      <span className="px-1.5">
-        <Kbd>Alt B</Kbd> <Kbd>Alt R</Kbd>
-      </span>
     </fieldset>
   );
 }
@@ -218,12 +224,18 @@ export function NoteView({
           </span>
           <span className="flex-1" />
           <SaveIndicator status={autosave.status} />
-          <AiMenu selection={hasSelection} session={ai} />
-          <IconButton
-            icon={BubbleChatIcon}
-            label="Ask AI about this note (Alt C)"
-            onClick={() => requestChat()}
-          />
+          <div className="bg-raised flex items-center gap-0.5 rounded-full p-[3px]">
+            <AiMenu selection={hasSelection} session={ai} />
+            <button
+              aria-label="Chat about this note"
+              className="text-muted hover:text-text grid h-7 w-8 place-items-center rounded-full transition-colors duration-(--dur)"
+              onClick={() => requestChat()}
+              title="Chat about this note (Alt C)"
+              type="button"
+            >
+              <Icon icon={BubbleChatIcon} size={16} />
+            </button>
+          </div>
           {video && renderBoard ? (
             <SideSwitch onSide={showSide} side={side} />
           ) : null}
