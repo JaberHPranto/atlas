@@ -12,7 +12,7 @@
 
 use std::convert::Infallible;
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -73,6 +73,10 @@ pub struct Server {
     /// Open windows (event streams), and when the last one closed.
     windows: AtomicUsize,
     last_window: Mutex<Instant>,
+    /// True while the Chrome that Atlas started is running (see `launch`).
+    /// Its window can lose its event stream for a while (sleep, Chrome
+    /// discarding a hidden page) without being closed, so the server stays up.
+    browser_running: Arc<AtomicBool>,
 }
 
 impl Server {
@@ -82,12 +86,20 @@ impl Server {
             token,
             windows: AtomicUsize::new(0),
             last_window: Mutex::new(Instant::now()),
+            browser_running: Arc::new(AtomicBool::new(false)),
         })
     }
 
-    /// True once no window has been open for `IDLE_EXIT`.
+    /// Set to false when the Chrome process Atlas started exits.
+    pub fn browser_running(&self) -> Arc<AtomicBool> {
+        self.browser_running.clone()
+    }
+
+    /// True once Atlas's Chrome has exited and no window has been open for
+    /// `IDLE_EXIT`.
     fn idle(&self) -> bool {
-        self.windows.load(Ordering::SeqCst) == 0
+        !self.browser_running.load(Ordering::SeqCst)
+            && self.windows.load(Ordering::SeqCst) == 0
             && self
                 .last_window
                 .lock()

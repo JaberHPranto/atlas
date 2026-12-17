@@ -43,6 +43,10 @@ menu shortcut. Run it again after `git pull` to update.
 `atlas` starts the server if it isn't running and opens a window; running it again opens
 another window. The server stops a minute after the last window closes.
 
+The window runs in Atlas's own Chrome profile, separate from your everyday Chrome, so
+Chrome never brings back an Atlas window after a reboot without the server behind it
+(that showed up as "could not connect to localhost"). Open Atlas from the app menu instead.
+
 Boards (whiteboards) are Excalidraw drawings saved in your vault next to your notes.
 Make one from the library or the home page, or type `/board` in a note to sketch right
 there; **Add to a note** puts a library board into any note. In a video note, `Alt B` swaps the video

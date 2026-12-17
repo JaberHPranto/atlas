@@ -71,6 +71,7 @@ Exec=${exe}
 Icon=atlas
 Terminal=false
 Categories=Education;Office;
+StartupWMClass=Atlas
 `
   );
   console.log(`Installed ${exe} and an app-menu entry (Atlas).`);
