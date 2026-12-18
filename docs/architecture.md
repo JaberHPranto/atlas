@@ -222,6 +222,16 @@ gets an error and reloads instead of changing the wrong line. Only notes directl
 an All tasks view (`/tasks`) grouped by project; the browser mock keeps a TypeScript copy of
 the line rules in `src/core/tasks/markdown.ts`.
 
+### Managing tasks from Claude Code
+
+`scripts/atlas-mcp.mjs` is a small MCP server (stdio, no dependencies) so Claude Code can
+list, add, edit and tick project tasks, and search and read notes. It is only another client of
+the running app: it reads the session token from the private `session` file in the data
+folder, logs in like the window does and calls `POST /api/<command>`, so the host, cookie and
+path checks all still apply and Rust still owns the vault. It never changes notes other than
+project tasks and never deletes a task. Atlas has to be open; otherwise the tools say so.
+Add it once with `claude mcp add atlas -- node /path/to/atlas/scripts/atlas-mcp.mjs`.
+
 ## Export and import
 
 `native/src/archive.rs` zips the vault, or one folder, for `GET /api/export?folder=`, and unpacks
